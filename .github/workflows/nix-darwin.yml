@@ -16,9 +16,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cachix/install-nix-action@v32
+      - uses: NixOS/nix-installer-action@v1
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra-conf: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Check for relevant changes
         id: changed
         run: |
@@ -78,18 +80,26 @@ jobs:
       - name: Free up space
         run: bash .github/scripts/space_cleanup.sh
 
-      - uses: cachix/install-nix-action@v32
+      - uses: NixOS/nix-installer-action@v1
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra-conf: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
 
       - uses: cachix/cachix-action@v17
         with:
           name: davsanchez
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
+      # nix-installer writes its `extra-conf` settings (including the action's
+      # default `trusted-users` line) to /etc/nix/nix.custom.conf, and nix-darwin
+      # aborts activation while unmanaged settings live there. Move it aside
+      # along with the other installer-owned files; the bootstrap config
+      # restores flakes and trusted-users, and both nix invocations below pass
+      # --access-tokens explicitly.
       - name: Backup existing system files
         run: |
-          for f in /etc/nix/nix.conf /etc/bashrc /etc/zshrc; do
+          for f in /etc/nix/nix.conf /etc/nix/nix.custom.conf /etc/bashrc /etc/zshrc; do
             if [ -f "$f" ]; then
               sudo mv "$f" "${f}.before-nix-darwin"
               echo "Renamed $f to ${f}.before-nix-darwin"

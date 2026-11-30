@@ -18,9 +18,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cachix/install-nix-action@v32
+      - uses: NixOS/nix-installer-action@v1
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra-conf: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Check for relevant changes
         id: changed
         run: |
@@ -78,9 +80,11 @@ jobs:
       - uses: actions/checkout@v7
       - name: Free up space
         run: bash .github/scripts/space_cleanup.sh
-      - uses: cachix/install-nix-action@v32
+      - uses: NixOS/nix-installer-action@v1
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra-conf: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - uses: cachix/cachix-action@v17
         with:
           name: davsanchez
