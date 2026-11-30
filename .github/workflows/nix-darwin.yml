@@ -93,9 +93,15 @@ jobs:
           name: davsanchez
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
+      # nix-installer writes its `extra-conf` settings (including the action's
+      # default `trusted-users` line) to /etc/nix/nix.custom.conf, and nix-darwin
+      # aborts activation while unmanaged settings live there. Move it aside
+      # along with the other installer-owned files; the bootstrap config
+      # restores flakes and trusted-users, and both nix invocations below pass
+      # --access-tokens explicitly.
       - name: Backup existing system files
         run: |
-          for f in /etc/nix/nix.conf /etc/bashrc /etc/zshrc; do
+          for f in /etc/nix/nix.conf /etc/nix/nix.custom.conf /etc/bashrc /etc/zshrc; do
             if [ -f "$f" ]; then
               sudo mv "$f" "${f}.before-nix-darwin"
               echo "Renamed $f to ${f}.before-nix-darwin"
