@@ -16,7 +16,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # Flakes are enabled by the action (--enable-flakes); set explicitly too.
       - uses: NixOS/nix-installer-action@v1
         with:
           extra-conf: |
@@ -81,7 +80,6 @@ jobs:
       - name: Free up space
         run: bash .github/scripts/space_cleanup.sh
 
-      # Flakes are enabled by the action (--enable-flakes); set explicitly too.
       - uses: NixOS/nix-installer-action@v1
         with:
           extra-conf: |

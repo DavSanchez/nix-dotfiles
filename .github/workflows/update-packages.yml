@@ -20,7 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Flakes are enabled by the action (--enable-flakes); set explicitly too.
       - uses: NixOS/nix-installer-action@v1
         with:
           extra-conf: |
@@ -113,7 +112,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Flakes are enabled by the action (--enable-flakes); set explicitly too.
       - uses: NixOS/nix-installer-action@v1
         with:
           extra-conf: |
