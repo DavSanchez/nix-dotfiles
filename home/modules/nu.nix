@@ -25,6 +25,43 @@
     # loginFile = ...;
 
     extraConfig = ''
+      # nushell 0.117 turns `$env.config.keybindings` assignment into a whole-list
+      # replacement instead of a merge, which would drop the defaults (Tab
+      # completion, Ctrl+R history, F1 help, Ctrl+Z paging). Reset to the defaults
+      # first — idempotent when config.nu is re-sourced — then append the
+      # Emacs-style word motions that Helix mode doesn't bind by default (0.115+).
+      $env.config.keybindings = (config default).keybindings
+      $env.config.keybindings ++= [
+        {
+          name: "move_word_left"
+          modifier: "alt"
+          keycode: "char_b"
+          mode: [ "helix_insert" "helix_normal" "helix_select" ]
+          event: { edit: "MoveWordLeft" }
+        }
+        {
+          name: "move_word_right"
+          modifier: "alt"
+          keycode: "char_f"
+          mode: [ "helix_insert" "helix_normal" "helix_select" ]
+          event: { edit: "MoveWordRight" }
+        }
+        {
+          name: "move_word_left_arrow"
+          modifier: "alt"
+          keycode: "left"
+          mode: [ "helix_insert" "helix_normal" "helix_select" ]
+          event: { edit: "MoveWordLeft" }
+        }
+        {
+          name: "move_word_right_arrow"
+          modifier: "alt"
+          keycode: "right"
+          mode: [ "helix_insert" "helix_normal" "helix_select" ]
+          event: { edit: "MoveWordRight" }
+        }
+      ]
+
       # Aliases from nu_scripts
       source ${pkgs.nu_scripts}/share/nu_scripts/aliases/bat/bat-aliases.nu
       source ${pkgs.nu_scripts}/share/nu_scripts/aliases/eza/eza-aliases.nu
@@ -68,61 +105,6 @@
         helix_select = "block";
         helix_insert = "line";
       };
-      # Emacs-style word movements in helix mode (not bound by default in 0.115+)
-      keybindings = [
-        {
-          name = "move_word_left";
-          modifier = "alt";
-          keycode = "char_b";
-          mode = [
-            "helix_insert"
-            "helix_normal"
-            "helix_select"
-          ];
-          event = {
-            edit = "MoveWordLeft";
-          };
-        }
-        {
-          name = "move_word_right";
-          modifier = "alt";
-          keycode = "char_f";
-          mode = [
-            "helix_insert"
-            "helix_normal"
-            "helix_select"
-          ];
-          event = {
-            edit = "MoveWordRight";
-          };
-        }
-        {
-          name = "move_word_left_arrow";
-          modifier = "alt";
-          keycode = "left";
-          mode = [
-            "helix_insert"
-            "helix_normal"
-            "helix_select"
-          ];
-          event = {
-            edit = "MoveWordLeft";
-          };
-        }
-        {
-          name = "move_word_right_arrow";
-          modifier = "alt";
-          keycode = "right";
-          mode = [
-            "helix_insert"
-            "helix_normal"
-            "helix_select"
-          ];
-          event = {
-            edit = "MoveWordRight";
-          };
-        }
-      ];
     };
 
     plugins =
