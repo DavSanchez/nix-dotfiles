@@ -7,11 +7,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1795772182,
-        "narHash": "sha256-K4DlwO/tdfqNcipqGVo1E4F4CLISg91M6T+K75mpovU=",
+        "lastModified": 1795849644,
+        "narHash": "sha256-EvnEKHT9ZARala6+xyTbM60w2EbWs4hGho554cxn1dM=",
         "owner": "lambda-symbolics",
         "repo": "autolith",
-        "rev": "81b89e66b4c85693f5e9d598d5187e586e5834b1",
+        "rev": "7d5c020459c2af6fbb27444b63e305f4ef0b749b",
         "type": "github"
       },
       "original": {
