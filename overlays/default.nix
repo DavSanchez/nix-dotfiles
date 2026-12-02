@@ -89,5 +89,25 @@
             nushell `--help` fix (Canop/broot#1230). Delete the broot override in
             overlays/default.nix.
           '';
+
+      # nh 4.5.2 generates its nushell completion with the caress crate
+      # (pinned in nh's Cargo.lock), whose template still declares the legacy
+      # `{|spans|}` external completer. nushell 0.116+ hands completers one
+      # `{token, place, buffer}` record and warns when a completer asks for
+      # `spans`; caress' master branch emits the `{|place| ... $place.command ...}`
+      # form, but no release carries it yet (0.3.0 is newest, Oct 2026), so nh
+      # cannot pick it up without a bump. `--replace-fail` is the tripwire: the
+      # build aborts if the generated file changes shape, which is the signal to
+      # delete this override. Check what nixpkgs actually ships with:
+      #
+      #   grep -n 'spans\|place.command' \
+      #     $(nix build --no-link --print-out-paths nixpkgs#nh)/share/nushell/vendor/autoload/nh.nu
+      nh = prev.nh.overrideAttrs (old: {
+        postInstall = (old.postInstall or "") + ''
+          substituteInPlace $out/share/nushell/vendor/autoload/nh.nu \
+            --replace-fail '{|spans|' '{|place|' \
+            --replace-fail '$spans' '$place.command'
+        '';
+      });
     };
 }
