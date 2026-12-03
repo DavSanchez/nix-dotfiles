@@ -22,6 +22,7 @@
     ./eter/zfs.nix
     ./eter/monitoring.nix
     ./eter/media.nix
+    ./eter/music.nix
     ./eter/livedns.nix
   ];
 
