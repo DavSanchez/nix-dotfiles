@@ -51,6 +51,12 @@
     sshCAOS = "ssh -i ~/.ssh/caos-dev-arm.cer -o \"StrictHostKeyChecking no\"";
   };
 
+  # Windows 11 dev VM (Parallels). Its DHCP address changes, so ask Parallels for the current one.
+  programs.ssh.settings."windowsVM" = {
+    User = "davidsanchez";
+    ProxyCommand = "sh -c 'nc \"$(prlctl list -f -o ip \"Windows 11\" 2>/dev/null | tail -1 | cut -d\" \" -f1)\" %p'";
+  };
+
   home.sessionPath = [
     "$HOME/.local/bin"
     "$HOME/.rd/bin"
