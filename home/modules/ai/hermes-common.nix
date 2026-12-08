@@ -1,8 +1,42 @@
 {
   inputs,
   config,
+  pkgs,
   ...
 }:
+let
+  # hermes-agent v1.0.0 pins a stale nix/pnpm-deps-hash: apps/desktop/package.json
+  # changed in 47aa998ad9 (2026-12-05) after the hash was last regenerated, so
+  # `hermes-agent-pnpm-deps` fails its fixed-output check ("specified:
+  # sha256-3i6pd3…, got: sha256-1vjeGj…") and the desktop/TUI/web frontends
+  # cannot build. The value below is what fetching v1.0.0's own lockfile
+  # produces; upstream refreshed it only 34 commits after the tag, and that
+  # revision's hash is stale again. Drop this block once a released tag ships a
+  # hash that matches its lockfile.
+  pnpmDepsHash = "sha256-1vjeGjq9WRgVFvdCnkXhMfb5apuwP9tTDPlswMxtF+w=";
+  # The package reads the hash with `lib.fileContents ./pnpm-deps-hash`
+  # (nix/lib.nix), so swap only that lookup's result and leave every other
+  # file read alone. Based on the input's own nixpkgs lib so the package keeps
+  # the version it was written against.
+  lib' = inputs.hermes-agent.inputs.nixpkgs.lib.extend (
+    _final: prev: {
+      fileContents =
+        path:
+        if builtins.match ".*/pnpm-deps-hash" (toString path) != null then
+          pnpmDepsHash + "\n"
+        else
+          prev.fileContents path;
+    }
+  );
+  hermesAgent =
+    inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default.override
+      (prev: {
+        lib = lib';
+        # hermes-agent.nix callPackage's nix/lib.nix itself, which would otherwise
+        # pick up nixpkgs' unmodified `lib` for the hash lookup.
+        callPackage = path: args: prev.callPackage path (args // { lib = lib'; });
+      });
+in
 {
   imports = [
     inputs.hermes-agent.homeManagerModules.default
@@ -14,10 +48,14 @@
     secrets."hermes/env" = { };
   };
 
-  programs.hermes-agent.enable = true;
+  programs.hermes-agent = {
+    package = hermesAgent;
+    enable = true;
+  };
 
   # Config only — the service itself is enabled by hermes-server.nix (solio).
   services.hermes-agent = {
+    package = hermesAgent;
     environmentFiles = [ config.sops.secrets."hermes/env".path ];
 
     settings = {
