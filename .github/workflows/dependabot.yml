@@ -19,16 +19,58 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # Major updates (including tag-scheme mistakes) wait for a human.
+      # Flake inputs are bare commit bumps, so `update-type` says nothing about
+      # them: Dependabot reports it empty on a single-input PR and
+      # `version-update:semver-major` on a grouped one, which would otherwise
+      # leave every flake-inputs PR waiting for a human forever. Judge those
+      # from flake.lock instead — a bump is safe unless an input's
+      # `lastModified` moves backwards (the hermes date-tag mistake, #786/#788).
+      - uses: actions/checkout@v7
+        if: steps.metadata.outputs.package-ecosystem == 'nix'
+        with:
+          fetch-depth: 0
+
+      - name: Check every flake input moves forward
+        id: flake
+        if: steps.metadata.outputs.package-ecosystem == 'nix'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git show "$BASE_SHA:flake.lock" > "$RUNNER_TEMP/base-lock.json"
+          DOWNGRADED=$(jq -r --slurpfile base "$RUNNER_TEMP/base-lock.json" '
+            [ .nodes | to_entries[]
+              | select(.value.locked.lastModified != null)
+              | .key as $input
+              | ($base[0].nodes[$input].locked.lastModified // 0) as $old
+              | .value.locked.lastModified as $new
+              | select($new < $old)
+              | "\($input) (\($old | todate) -> \($new | todate))" ]
+            | join(", ")' flake.lock)
+          if [ -n "$DOWNGRADED" ]; then
+            echo "downgraded=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::flake.lock moves these inputs backwards: $DOWNGRADED"
+          else
+            echo "downgraded=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A real major waits for a human, and so does a nix PR that rolls an input
+      # back. For anything else the verdict is "approve and let CI merge it".
       - name: Approve
-        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        if: >
+          steps.flake.outputs.downgraded != 'true'
+          && (steps.metadata.outputs.package-ecosystem == 'nix'
+          || steps.metadata.outputs.update-type != 'version-update:semver-major')
         run: gh pr review --approve "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Enable auto-merge
-        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        if: >
+          steps.flake.outputs.downgraded != 'true'
+          && (steps.metadata.outputs.package-ecosystem == 'nix'
+          || steps.metadata.outputs.update-type != 'version-update:semver-major')
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
