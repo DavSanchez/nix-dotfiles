@@ -1,29 +1,44 @@
 version: 2
 updates:
-  # Flake inputs, one PR per outdated input.
-  #
-  # Dependabot's nix ecosystem parses flake.lock, runs `nix flake update
-  # <input>` and opens one PR per input. That is reliable for branch inputs.
-  # Tag-pinned inputs are excluded (see `ignore` below).
+  # Nix flake inputs. Dependabot watches flake.lock and bumps each input's locked
+  # commit (nixpkgs, nixpkgs-stable, home-manager, darwin, hardware, …). All
+  # inputs share one PR: master requires branches to be up to date before
+  # merging, so a PR per input makes every merge invalidate the others and
+  # re-run their CI; one group PR runs CI once.
   - package-ecosystem: nix
-    directory: /
+    directory: "/"
     schedule:
-      interval: daily
-    open-pull-requests-limit: 10
+      interval: weekly
+      day: monday
+      time: "04:00"
+    labels:
+      - dependencies
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      flake-inputs:
+        patterns:
+          - "*"
     ignore:
-      # Hermes also publishes an obsolete date-tag scheme (v2026.9.24 =
-      # v0.21.5) whose tags sort above v0.22.x. Filter those so semver tags are
-      # considered. Dependabot may still propose the tag *below* a pin that is
-      # already the latest (#786, #788); the approve/auto-merge workflow treats
-      # downgrades as semver-major, so they stay open instead of merging.
+      # Hermes also publishes an obsolete date-tag scheme (v2026.9.24 = v0.21.5)
+      # whose tags sort above the semver ones; filter those out or the newest
+      # release is never proposed.
       - dependency-name: hermes-agent
         versions: [">= 2026.0.0"]
 
+  # GitHub Actions referenced across .github/workflows/*. `directory: "/"` makes
+  # Dependabot scan the whole workflows directory.
   - package-ecosystem: github-actions
-    directory: /
+    directory: "/"
     schedule:
       interval: weekly
+      day: monday
+      time: "04:00"
+    labels:
+      - dependencies
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
