@@ -134,7 +134,8 @@ in
 
       image_gen = {
         provider = "openrouter";
-        model = "openai/gpt-image-2.6-flare";
+        model = "google/gemini-nano-banana-3";
+        # model = "openai/gpt-image-2.6-flare";
         use_gateway = false;
       };
       video_gen = {
