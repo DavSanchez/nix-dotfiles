@@ -15,8 +15,7 @@ let
   # derived from the catppuccin palette: `selection`/`selected` and the bright
   # ANSI slots are app-specific blends the palette has no direct answer for.
   # The files, their xdg.configFile links and the `theme` setting below are
-  # scaffolding until catppuccin/nix can theme the Herdr desktop app;
-  # modules/home/herdr-desktop.nix fails the build when that lands.
+  # scaffolding until catppuccin/nix can theme the Herdr desktop app.
   herdrThemeFiles = {
     latte = ./herdr-themes/catppuccin-latte.json;
     mocha = ./herdr-themes/catppuccin-mocha.json;
@@ -25,8 +24,6 @@ in
 {
   imports = [
     inputs.self.homeModules.default-shell
-    inputs.self.homeModules.herdr-core
-    inputs.self.homeModules.herdr-desktop
   ];
 
   services.ollama.enable = true;
