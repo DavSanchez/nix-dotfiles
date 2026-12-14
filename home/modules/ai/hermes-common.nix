@@ -6,20 +6,30 @@
   ...
 }:
 let
-  # hermes-agent v1.0.0 pins a stale nix/pnpm-deps-hash: apps/desktop/package.json
-  # changed in 47aa998ad9 (2026-12-05) after the hash was last regenerated, so
-  # `hermes-agent-pnpm-deps` fails its fixed-output check ("specified:
-  # sha256-3i6pd3…, got: sha256-1vjeGj…") and the desktop/TUI/web frontends
-  # cannot build. Upstream refreshed the hash only 34 commits after the tag, and
-  # that revision's hash is stale again.
+  # Upstream's nix/pnpm-deps-hash is generated for x86_64-linux only — the
+  # "pnpm deps hash" job in .github/workflows/nix.yml runs on ubuntu-2404 and
+  # nothing validates the hash on darwin. A pnpm store is not
+  # platform-independent (the lockfile resolves platform-specific optional
+  # deps), so on aarch64-darwin `hermes-agent-pnpm-deps` fails its fixed-output
+  # check and everything that links it — the TUI, webapp and desktop frontends,
+  # then the whole home profile — cannot build.
   #
-  # Keyed by upstream rev so the patch only ever applies to a tree whose hash
-  # was actually computed. A bump to a release that ships a matching hash is
-  # therefore a no-op, and evaluation warns you to delete this block (or add the
-  # new rev here if that release is broken too). Delete the whole `let` block
-  # once no rev needs patching.
+  # This is not upstream staleness, which is why a newer release does not fix
+  # it: v1.0.1's tag hash is green in upstream's own linux CI (rev 1432f26,
+  # "specified: sha256-K63XPu…, got: sha256-JjhpuD…"), and v1.0.3 ships a hash
+  # that is fresh with respect to its lockfile yet still mismatches here.
+  #
+  # Every value below is the *aarch64-darwin* output of that rev's lockfile,
+  # measured by building the FOD; on linux the same table would be wrong. Keyed
+  # by upstream rev so a rev that is not listed is a no-op, and evaluation warns
+  # to add it — use the "got:" hash from the failure. Hermes is imported only by
+  # the darwin home configs (sierpe, solio), so keying by rev alone is sound;
+  # add a `${system}` component to the lookup before importing this module on a
+  # Linux host.
   pnpmHashFixes = {
     "2e0157dd930767521e3f9ed1a7f61a7b59a0576d" = "sha256-1vjeGjq9WRgVFvdCnkXhMfb5apuwP9tTDPlswMxtF+w="; # v1.0.0
+    "1432f26bd6df5474ce36fb3c77acf4555de283c7" = "sha256-JjhpuDOffY/o5e2OHZ+xDc+7iraatFwXgu2VTdT/rFw="; # v1.0.1
+    "0d1146454c1f98757ec420f14ab480c29dc8367e" = "sha256-3SikeidJH6lIOpni6QpL/5zg8ttYnU5B/nB/uqzjb4Y="; # v1.0.3
   };
   hermesRev = inputs.hermes-agent.rev or null;
   # The hash the tag itself pins, read straight off the input.
@@ -57,7 +67,7 @@ let
   hermesAgent =
     if fixedPnpmHash == null then
       lib.warnIf (hermesRev != null)
-        "hermes-agent ${toString hermesRev} has no pnpm-deps hash override (see pnpmHashFixes in home/modules/ai/hermes-common.nix). If this build passes, the tag's hash matches its lockfile: delete that block. If it fails with a hash mismatch, add this rev and the reported 'got' hash."
+        "hermes-agent ${toString hermesRev} has no aarch64-darwin pnpm-deps hash override (see pnpmHashFixes in home/modules/ai/hermes-common.nix). Upstream's nix/pnpm-deps-hash is generated on x86_64-linux, so a darwin build of a newly pinned rev is expected to fail its fixed-output check: add this rev with the reported 'got' hash. If it builds, upstream started validating darwin — delete that entry."
         basePackage
     else if fixedPnpmHash == upstreamPnpmHash then
       throw ''
