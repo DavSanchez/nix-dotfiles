@@ -17,78 +17,40 @@ let
     !(builtins.elem pname cfg.ignorePackages)
   ) config.home.packages;
 
+  manifestLine =
+    p:
+    let
+      pname = p.pname or p.name or "";
+      rawDesc = (p.meta or { }).description or "";
+      cleanedDesc = sanitize rawDesc;
+      desc = if cleanedDesc == "" then "no description available" else cleanedDesc;
+      binDir = "${lib.getBin p}/bin";
+      main = (p.meta or { }).mainProgram or pname;
+    in
+    lib.concatStringsSep "\t" [
+      pname
+      desc
+      main
+      binDir
+    ];
+
+  manifest = pkgs.writeText "tool-of-the-day-manifest.tsv" (
+    lib.concatStringsSep "\n" (map manifestLine packagesToScan)
+  );
+
+  catalogBuilder = pkgs.writers.writeHaskellBin "tool-of-the-day-catalog-builder" { } (
+    builtins.readFile ./tool-of-the-day-catalog.hs
+  );
+
   # Catalog generated at build time by walking each package's bin/ output.
   # One TSV line per package: package<TAB>description<TAB>binary...
   # The flagship binary (meta.mainProgram / pname) is listed first.
-  catalog = pkgs.runCommand "tool-of-the-day-catalog" { } (
-    ''
-      set -euo pipefail
-      mkdir -p "$out"
-      : > "$out/catalog.tsv"
-      declare -A seen_binary=()
-
-      ignore_binaries=(
-    ''
-    + lib.concatMapStringsSep "\n" (pat: "    ${lib.escapeShellArg pat}") cfg.ignoreBinaries
-    + ''
-      )
-
-      is_ignored_binary() {
-        local name=$1 pattern
-        for pattern in "''${ignore_binaries[@]}"; do
-          if [[ $name == $pattern ]]; then
-            return 0
-          fi
-        done
-        return 1
-      }
-    ''
-    + lib.concatMapStringsSep "\n" (
-      p:
-      let
-        pname = p.pname or p.name or "";
-        rawDesc = (p.meta or { }).description or "";
-        cleanedDesc = sanitize rawDesc;
-        desc = if cleanedDesc == "" then "no description available" else cleanedDesc;
-        binDir = "${lib.getBin p}/bin";
-        main = (p.meta or { }).mainProgram or pname;
-      in
-      ''
-        if [ -d ${lib.escapeShellArg binDir} ]; then
-          bins=()
-          add_bin() {
-            local name=$1
-            if is_ignored_binary "$name"; then return; fi
-            if [[ -n ''${seen_binary[$name]:-} ]]; then return; fi
-            seen_binary[$name]=1
-            bins+=("$name")
-          }
-
-          if [[ -n ${lib.escapeShellArg main} && -x ${lib.escapeShellArg "${binDir}/${main}"} && ! -d ${lib.escapeShellArg "${binDir}/${main}"} ]]; then
-            add_bin ${lib.escapeShellArg main}
-          fi
-
-          while IFS= read -r name; do
-            if [[ $name == ${lib.escapeShellArg main} ]]; then continue; fi
-            add_bin "$name"
-          done < <(
-            cd ${lib.escapeShellArg binDir}
-            for f in *; do
-              if [[ -x $f && ! -d $f ]]; then printf '%s\n' "$f"; fi
-            done | LC_ALL=C sort
-          )
-
-          if [ "''${#bins[@]}" -gt 0 ]; then
-            {
-              printf '%s\t%s' ${lib.escapeShellArg pname} ${lib.escapeShellArg desc}
-              printf '\t%s' "''${bins[@]}"
-              printf '\n'
-            } >> "$out/catalog.tsv"
-          fi
-        fi
-      ''
-    ) packagesToScan
-  );
+  catalog = pkgs.runCommand "tool-of-the-day-catalog" { } ''
+    mkdir -p "$out"
+    ${lib.getExe catalogBuilder} ${
+      lib.escapeShellArgs ([ "${manifest}" ] ++ cfg.ignoreBinaries)
+    } > "$out/catalog.tsv"
+  '';
 
   haskellSource =
     builtins.replaceStrings [ "__TOOL_OF_THE_DAY_CATALOG__" ] [ "${catalog}/catalog.tsv" ]
@@ -119,7 +81,7 @@ in
         "*.so.*"
         "*.dylib"
       ];
-      description = "Shell glob patterns for executable names to leave out of the catalog.";
+      description = "Glob patterns (`*` and `?`) for executable names to leave out of the catalog.";
     };
   };
 
