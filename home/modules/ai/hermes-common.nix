@@ -22,30 +22,84 @@ let
   # fixed-output check, and the TUI, webapp, desktop frontends and the whole
   # home profile cannot build.
   #
-  # This is upstream PR #150967 verbatim; delete the override once it lands.
+  # This is upstream PR #150967 verbatim. Four checks make it announce its own
+  # expiry instead of silently becoming a no-op: two at evaluation (the argument
+  # the override needs disappearing, and upstream landing the fix textually) and
+  # two in the build (the directory gone, or no longer empty). Delete the whole
+  # `let` block once any of them fires.
   dropEmptyCloneProbeDir =
     fetchPnpmDeps: fetchArgs:
-    (fetchPnpmDeps fetchArgs).overrideAttrs (prev: {
-      preFixup = (prev.preFixup or "") + ''
-        rmdir "$storePath/v11/links" 2>/dev/null || true
-      '';
-    });
+    (fetchPnpmDeps fetchArgs).overrideAttrs (
+      prev:
+      # Linux never gets the directory and needs no change at all, so leave its
+      # derivation byte-identical to upstream's.
+      lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+        preFixup = (prev.preFixup or "") + ''
+          # Once upstream drops the directory itself (PR #150967, or a pnpm that
+          # stops probing), this workaround is dead weight: fail so it is deleted.
+          if [ ! -d "$storePath/v11/links" ]; then
+            echo "hermes-agent-pnpm-deps: the empty v11/links store directory this" >&2
+            echo "workaround removes is gone, so upstream has probably fixed #150713." >&2
+            echo "Delete dropEmptyCloneProbeDir in home/modules/ai/hermes-common.nix." >&2
+            exit 1
+          fi
+          # Only an empty directory is expected. A non-empty one means the store
+          # changed shape, so the assumption behind the hash no longer holds.
+          if ! rmdir "$storePath/v11/links" 2>/dev/null; then
+            echo "hermes-agent-pnpm-deps: v11/links is not empty, so this workaround" >&2
+            echo "no longer applies. Re-check home/modules/ai/hermes-common.nix." >&2
+            exit 1
+          fi
+        '';
+      }
+    );
 
-  hermesAgent = basePackage.override (prev: {
-    # The package callPackage's nix/lib.nix itself, and that file declares
-    # fetchPnpmDeps, so replace exactly that one argument. The guard leaves every
-    # other callPackage in the package alone, and if upstream stops declaring
-    # fetchPnpmDeps this becomes a no-op — the build then fails with the hash
-    # mismatch rather than something cryptic.
-    callPackage =
-      path: args:
-      prev.callPackage path (
-        args
-        // lib.optionalAttrs ((lib.functionArgs (import path)) ? fetchPnpmDeps) {
-          fetchPnpmDeps = dropEmptyCloneProbeDir upstreamPkgs.fetchPnpmDeps;
-        }
-      );
-  });
+  # The override reaches pnpmDeps by replacing the fetchPnpmDeps argument of
+  # nix/lib.nix, which the package callPackage's itself. Were upstream to stop
+  # declaring that argument, the wrapper would be skipped silently and the build
+  # would fail later with a bare hash mismatch, so fail here and say what to do.
+  hermesLib = inputs.hermes-agent + "/nix/lib.nix";
+  canWrapFetcher =
+    builtins.pathExists hermesLib && (lib.functionArgs (import hermesLib)) ? fetchPnpmDeps;
+
+  # The build-time checks only run when the store is actually built, and that
+  # artifact is shared with linux (same fixed-output hash), so a cache
+  # substitution can skip them. A text check on the pinned source cannot be
+  # substituted away, so use it as the primary expiry signal — it is the line the
+  # upstream fix adds.
+  upstreamDropsProbeDir =
+    builtins.pathExists hermesLib
+    && lib.any (line: lib.hasInfix "rmdir" line && lib.hasInfix "v11/links" line) (
+      lib.splitString "\n" (builtins.readFile hermesLib)
+    );
+
+  hermesAgent =
+    if !canWrapFetcher then
+      throw ''
+        hermes-agent no longer takes fetchPnpmDeps as a callPackage argument in
+        nix/lib.nix, so the pnpm store workaround in
+        home/modules/ai/hermes-common.nix cannot apply. Check whether the
+        aarch64-darwin hermes-agent-pnpm-deps hash still mismatches (upstream
+        #150713), then delete or rewrite dropEmptyCloneProbeDir.''
+    else if upstreamDropsProbeDir then
+      throw ''
+        hermes-agent now drops the empty v11/links directory itself in nix/lib.nix
+        (upstream #150713 / PR #150967), so the workaround in
+        home/modules/ai/hermes-common.nix is dead weight. Delete
+        dropEmptyCloneProbeDir and these guards.''
+    else
+      basePackage.override (prev: {
+        # Only nix/lib.nix declares fetchPnpmDeps, so the guard leaves every other
+        # callPackage in the package untouched.
+        callPackage =
+          path: args:
+          prev.callPackage path (
+            args
+            // lib.optionalAttrs ((lib.functionArgs (import path)) ? fetchPnpmDeps) {
+              fetchPnpmDeps = dropEmptyCloneProbeDir upstreamPkgs.fetchPnpmDeps;
+            }
+          );
+      });
 in
 {
   imports = [
