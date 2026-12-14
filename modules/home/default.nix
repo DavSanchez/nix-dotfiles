@@ -2,4 +2,5 @@
 # These should be stuff you would like to share with others, not your personal configurations.
 {
   default-shell = ./default-shell.nix;
+  stablebar = ./stablebar.nix;
 }
