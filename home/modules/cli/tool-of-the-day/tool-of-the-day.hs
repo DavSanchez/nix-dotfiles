@@ -4,6 +4,7 @@ import Control.Exception (IOException, try)
 import Control.Monad (unless, when)
 import qualified Data.ByteString as BS
 import Data.Char (isSpace)
+import Data.List (dropWhileEnd)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -301,7 +302,7 @@ stripLogin ('-' : rest) = rest
 stripLogin name = name
 
 trim :: String -> String
-trim = dropWhile isSpace . reverse . dropWhile isSpace . reverse
+trim = dropWhile isSpace . dropWhileEnd isSpace
 
 splitOn :: Char -> String -> [String]
 splitOn separator = go
