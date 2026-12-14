@@ -63,13 +63,7 @@ in
     enable = lib.mkEnableOption "a one-line tool suggestion in fresh interactive shells";
     ignorePackages = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [
-        "coreutils"
-        "uutils-coreutils"
-        "binutils"
-        "binutils-wrapper"
-        "grc"
-      ];
+      default = [ ];
       description = "Package pnames to leave out of the catalog.";
     };
     ignoreBinaries = lib.mkOption {

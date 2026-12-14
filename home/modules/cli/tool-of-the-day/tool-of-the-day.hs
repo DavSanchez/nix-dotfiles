@@ -8,7 +8,13 @@ import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Text.Encoding.Error (lenientDecode)
-import System.Directory (createDirectoryIfMissing, doesFileExist, getHomeDirectory, removeFile)
+import System.Directory
+  ( createDirectoryIfMissing
+  , doesFileExist
+  , findExecutable
+  , getHomeDirectory
+  , removeFile
+  )
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (ExitFailure, ExitSuccess), exitSuccess, exitWith)
 import System.FilePath ((</>), takeFileName)
@@ -26,7 +32,7 @@ import System.IO
   , withFile
   )
 import System.Posix.Process (getParentProcessID)
-import System.Process (readProcessWithExitCode)
+import System.Process (rawSystem, readProcessWithExitCode)
 
 catalogPath :: FilePath
 catalogPath = "__TOOL_OF_THE_DAY_CATALOG__"
@@ -48,6 +54,8 @@ main = do
     ["--all"] -> listAll
     ["--seen"] -> listSeen
     ["--reset"] -> resetCycle
+    ["--explain"] -> explain Nothing
+    ["--explain", command] -> explain (Just command)
     ["--help"] -> usage stdout
     ["-h"] -> usage stdout
     _ -> do
@@ -68,6 +76,9 @@ usage handle = hPutStr handle $ unlines
   , "  --all             List every tool in the catalog"
   , "  --seen            List tools already shown in the current cycle"
   , "  --reset           Clear the current cycle"
+  , "  --explain [COMMAND]"
+  , "                    Show tldr for COMMAND (default: last suggestion),"
+  , "                    falling back to COMMAND --help"
   , "  -h, --help        Show this help"
   , ""
   , "Expand a suggestion with:  tldr <command>   or   <command> --help"
@@ -135,6 +146,43 @@ resetCycle = do
   removeIfExists (dir </> "seen")
   putStrLn "Cleared the tool-of-the-day cycle."
 
+explain :: Maybe String -> IO ()
+explain maybeCommand = do
+  command <- case maybeCommand of
+    Just name -> pure name
+    Nothing -> do
+      dir <- stateDir
+      let seenFile = dir </> "seen"
+      exists <- doesFileExist seenFile
+      content <- if exists then readFileUtf8 seenFile else pure ""
+      case lastMaybe (concatMap parseSeenLine (lines content)) of
+        Just (_, bin) -> pure bin
+        Nothing -> do
+          hPutStrLn stderr "tool-of-the-day: no suggestion yet; pass a command to --explain"
+          exitWith (ExitFailure 1)
+
+  tldrPath <- findExecutable "tldr"
+  tldrResult <- case tldrPath of
+    Nothing -> pure Nothing
+    Just path -> fmap Just (try (rawSystem path [command]) :: IO (Either IOException ExitCode))
+
+  case tldrResult of
+    Just (Right ExitSuccess) -> exitSuccess
+    _ -> runHelp command
+
+runHelp :: String -> IO ()
+runHelp command = do
+  result <- try (rawSystem command ["--help"]) :: IO (Either IOException ExitCode)
+  case result of
+    Left _ -> do
+      hPutStrLn stderr ("tool-of-the-day: cannot run " ++ command ++ " --help")
+      exitWith (ExitFailure 1)
+    Right ExitSuccess -> exitSuccess
+    Right code -> exitWith code
+
+lastMaybe :: [a] -> Maybe a
+lastMaybe = foldl (\_ item -> Just item) Nothing
+
 stateDir :: IO FilePath
 stateDir = do
   xdg <- lookupEnv "XDG_STATE_HOME"
@@ -187,13 +235,10 @@ eligibleFor :: Set.Set (String, String) -> [Package] -> [(Package, String)]
 eligibleFor seen = concatMap pick
   where
     pick pkg =
-      case
-        filter
-          (\bin -> not (Set.member (pkgName pkg, bin) seen))
-          (pkgBins pkg)
-      of
-        (bin : _) -> [(pkg, bin)]
-        [] -> []
+      [ (pkg, bin)
+      | bin <- pkgBins pkg
+      , not (Set.member (pkgName pkg, bin) seen)
+      ]
 
 selectNext :: FilePath -> [Package] -> IO (Package, String)
 selectNext seenFile catalog = do
