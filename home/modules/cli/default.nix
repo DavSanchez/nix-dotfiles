@@ -15,7 +15,7 @@ in
     ./system.nix
     ./television.nix
     ./terminal.nix
-    ./tool-of-the-day.nix
+    ./tool-of-the-day
   ];
 
   programs.toolOfTheDay.enable = lib.mkDefault true;

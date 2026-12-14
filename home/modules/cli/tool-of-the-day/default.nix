@@ -83,28 +83,32 @@ in
       ];
       description = "Glob patterns (`*` and `?`) for executable names to leave out of the catalog.";
     };
+    enableBashIntegration = lib.hm.shell.mkBashIntegrationOption { inherit config; };
+    enableFishIntegration = lib.hm.shell.mkFishIntegrationOption { inherit config; };
+    enableNushellIntegration = lib.hm.shell.mkNushellIntegrationOption { inherit config; };
+    enableZshIntegration = lib.hm.shell.mkZshIntegrationOption { inherit config; };
   };
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
       home.file.".local/bin/tool-of-the-day".source = lib.getExe tool;
     })
-    (lib.mkIf (cfg.enable && config.programs.zsh.enable) {
+    (lib.mkIf (cfg.enable && cfg.enableZshIntegration) {
       programs.zsh.initContent = lib.mkOrder 10000 ''
         ${lib.getExe tool} --on-shell-start
       '';
     })
-    (lib.mkIf (cfg.enable && config.programs.fish.enable) {
+    (lib.mkIf (cfg.enable && cfg.enableFishIntegration) {
       programs.fish.interactiveShellInit = lib.mkAfter ''
         ${lib.getExe tool} --on-shell-start
       '';
     })
-    (lib.mkIf (cfg.enable && config.programs.bash.enable) {
+    (lib.mkIf (cfg.enable && cfg.enableBashIntegration) {
       programs.bash.initExtra = lib.mkAfter ''
         ${lib.getExe tool} --on-shell-start
       '';
     })
-    (lib.mkIf (cfg.enable && config.programs.nushell.enable) {
+    (lib.mkIf (cfg.enable && cfg.enableNushellIntegration) {
       programs.nushell.extraConfig = lib.mkAfter ''
         if $nu.is-interactive {
           ^${lib.getExe tool} --on-shell-start
