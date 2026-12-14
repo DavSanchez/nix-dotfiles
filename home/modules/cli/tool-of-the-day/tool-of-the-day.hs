@@ -198,25 +198,29 @@ eligibleFor seen = concatMap pick
 selectNext :: FilePath -> [Package] -> IO (Package, String)
 selectNext seenFile catalog = do
   seen <- readSeen seenFile
-  let eligible = eligibleFor seen catalog
-  if null eligible
-    then do
+  case eligibleFor seen catalog of
+    [] -> do
       removeIfExists seenFile
       selectNext seenFile catalog
-    else do
-      index <- randomIndex (length eligible)
-      pure (eligible !! index)
+    (firstEligible : restEligible) -> do
+      index <- randomIndex (1 + length restEligible)
+      pure (atIndex index firstEligible restEligible)
+  where
+    atIndex :: Int -> a -> [a] -> a
+    atIndex 0 current _ = current
+    atIndex _ current [] = current
+    atIndex count _ (next : rest) = atIndex (count - 1) next rest
 
 randomIndex :: Int -> IO Int
 randomIndex count
   | count <= 1 = pure 0
   | otherwise = do
-      bytes <- withBinaryFile "/dev/urandom" ReadMode (\handle -> BS.hGet handle 8)
-      if BS.length bytes < 8
-        then pure 0
-        else do
+      result <- try (withBinaryFile "/dev/urandom" ReadMode (\handle -> BS.hGet handle 8)) :: IO (Either IOException BS.ByteString)
+      case result of
+        Right bytes | BS.length bytes == 8 -> do
           let value = BS.foldl' (\acc byte -> acc * 256 + fromIntegral byte) (0 :: Integer) bytes
           pure (fromIntegral (value `mod` toInteger count))
+        _ -> pure 0
 
 parentIsShell :: IO Bool
 parentIsShell = do
