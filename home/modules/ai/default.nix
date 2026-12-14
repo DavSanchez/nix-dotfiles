@@ -53,6 +53,8 @@ in
         # Herdr owns window/tab layout; OpenCode's own tab strip duplicates it
         # and makes it ambiguous which layer is switching.
         tabs.mode = "off";
+        # Transcript detail: low summarizes tool runs, high opens groups.
+        session.verbosity = "medium";
       };
     };
 
