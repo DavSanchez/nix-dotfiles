@@ -85,15 +85,6 @@
 
     lf.enable = true;
 
-    tealdeer = {
-      enable = false; # Using tlrc
-      settings = {
-        updates = {
-          auto_update = true;
-        };
-      };
-    };
-
     navi.enable = true;
 
     carapace.enable = true;
