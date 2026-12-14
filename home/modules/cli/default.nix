@@ -1,4 +1,7 @@
 { lib, pkgs, ... }:
+let
+  tldrPackage = pkgs.tlrc;
+in
 {
   imports = [
     ./data.nix
@@ -25,7 +28,7 @@
 
       w3m
 
-      tlrc
+      tldrPackage
     ]
     ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ m-cli ]
     ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
@@ -34,5 +37,8 @@
       # patchelf # present in ./nix.nix
     ];
 
-  services.tldr-update.enable = true;
+  services.tldr-update = {
+    enable = true;
+    package = tldrPackage;
+  };
 }
