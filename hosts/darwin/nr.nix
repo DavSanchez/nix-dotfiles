@@ -83,7 +83,6 @@
       "affinity"
       "claude-code"
       "keymapp"
-      "virtualbox"
       "vlc"
       "wireshark-app"
     ];

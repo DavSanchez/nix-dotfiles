@@ -34,7 +34,6 @@ _: {
       "sonic-pi"
       "steam"
       "tailscale-app"
-      "virtualbox"
       "vlc"
       "whatsapp"
       "wireshark-app"
