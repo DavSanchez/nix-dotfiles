@@ -40,14 +40,14 @@ let
           if [ ! -d "$storePath/v11/links" ]; then
             echo "hermes-agent-pnpm-deps: the empty v11/links store directory this" >&2
             echo "workaround removes is gone, so upstream has probably fixed #150713." >&2
-            echo "Delete dropEmptyCloneProbeDir in home/modules/ai/hermes-common.nix." >&2
+            echo "Delete dropEmptyCloneProbeDir in home/modules/ai/hermes.nix." >&2
             exit 1
           fi
           # Only an empty directory is expected. A non-empty one means the store
           # changed shape, so the assumption behind the hash no longer holds.
           if ! rmdir "$storePath/v11/links" 2>/dev/null; then
             echo "hermes-agent-pnpm-deps: v11/links is not empty, so this workaround" >&2
-            echo "no longer applies. Re-check home/modules/ai/hermes-common.nix." >&2
+            echo "no longer applies. Re-check home/modules/ai/hermes.nix." >&2
             exit 1
           fi
         '';
@@ -78,14 +78,14 @@ let
       throw ''
         hermes-agent no longer takes fetchPnpmDeps as a callPackage argument in
         nix/lib.nix, so the pnpm store workaround in
-        home/modules/ai/hermes-common.nix cannot apply. Check whether the
+        home/modules/ai/hermes.nix cannot apply. Check whether the
         aarch64-darwin hermes-agent-pnpm-deps hash still mismatches (upstream
         #150713), then delete or rewrite dropEmptyCloneProbeDir.''
     else if upstreamDropsProbeDir then
       throw ''
         hermes-agent now drops the empty v11/links directory itself in nix/lib.nix
         (upstream #150713 / PR #150967), so the workaround in
-        home/modules/ai/hermes-common.nix is dead weight. Delete
+        home/modules/ai/hermes.nix is dead weight. Delete
         dropEmptyCloneProbeDir and these guards.''
     else
       basePackage.override (prev: {
@@ -117,8 +117,11 @@ in
     enable = true;
   };
 
-  # Config only — the service itself is enabled by hermes-server.nix (solio).
+  # Configuration only: no gateway or backend daemon runs. Upstream still gates
+  # rendering config.yaml and .env on services.hermes-agent.enable, and with
+  # gateway and backend at their defaults this starts no launchd agent.
   services.hermes-agent = {
+    enable = true;
     package = hermesAgent;
     environmentFiles = [ config.sops.secrets."hermes/env".path ];
 
@@ -184,9 +187,8 @@ in
       # config.yaml as terminal.cwd, which pins interactive CLI/TUI sessions
       # to $HOME even when launched from a project directory ("cd is the
       # configuration" — see NousResearch/hermes-agent#19214, #86411).
-      # "." is a placeholder: the gateway resolves it per-backend and local
-      # sessions fall back to os.getcwd(). Revisit if the solio gateway
-      # daemon's Telegram sessions start in a wrong directory.
+      # "." is a placeholder: upstream resolves it per-backend and local
+      # sessions fall back to os.getcwd().
       terminal.cwd = ".";
     };
   };
