@@ -4,7 +4,7 @@ import Control.Exception (IOException, catch, throwIO, try)
 import Control.Monad (unless, when)
 import qualified Data.ByteString as BS
 import Data.Char (isSpace)
-import Data.List (dropWhileEnd, isSuffixOf)
+import Data.List (dropWhileEnd, isPrefixOf, isSuffixOf)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -56,7 +56,10 @@ main = do
     ["--seen"] -> listSeen
     ["--reset"] -> resetCycle
     ["--explain"] -> explain Nothing
-    ["--explain", command] -> explain (Just command)
+    ["--explain", command]
+      | not (null command)
+      , not ("-" `isPrefixOf` command) ->
+          explain (Just command)
     ["--help"] -> usage stdout
     ["-h"] -> usage stdout
     _ -> do
@@ -170,7 +173,7 @@ explain maybeCommand = do
   tldrPath <- findExecutable "tldr"
   tldrResult <- case tldrPath of
     Nothing -> pure Nothing
-    Just path -> fmap Just (try (rawSystem path [command]) :: IO (Either IOException ExitCode))
+    Just path -> fmap Just (try (rawSystem path ["--", command]) :: IO (Either IOException ExitCode))
 
   case tldrResult of
     Just (Right ExitSuccess) -> exitSuccess
@@ -209,13 +212,17 @@ readCatalog = do
 parseCatalogLine :: String -> [Package]
 parseCatalogLine line =
   case splitOn '\t' line of
-    (name : desc : bins@(_ : _)) -> [Package name desc bins]
+    (name : desc : rawBins)
+      | not (null name) ->
+          case filter (not . null) rawBins of
+            bins@(_ : _) -> [Package name desc bins]
+            [] -> []
     _ -> []
 
 parseSeenLine :: String -> [(String, String)]
 parseSeenLine line =
   case splitOn '\t' line of
-    (pkg : bin : _) -> [(pkg, bin)]
+    [pkg, bin] | not (null pkg), not (null bin) -> [(pkg, bin)]
     _ -> []
 
 readSeen :: FilePath -> IO (Set.Set (String, String))
