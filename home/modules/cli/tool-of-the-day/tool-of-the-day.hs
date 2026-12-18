@@ -1,6 +1,6 @@
 module Main (main) where
 
-import Control.Exception (IOException, try)
+import Control.Exception (IOException, catch, throwIO, try)
 import Control.Monad (unless, when)
 import qualified Data.ByteString as BS
 import Data.Char (isSpace)
@@ -11,7 +11,6 @@ import qualified Data.Text.Encoding as TE
 import Data.Text.Encoding.Error (lenientDecode)
 import System.Directory
   ( createDirectoryIfMissing
-  , doesFileExist
   , findExecutable
   , getHomeDirectory
   , removeFile
@@ -21,7 +20,7 @@ import System.Exit (ExitCode (ExitFailure, ExitSuccess), exitSuccess, exitWith)
 import System.FilePath ((</>), takeFileName)
 import System.IO
   ( Handle
-  , IOMode (AppendMode, ReadMode)
+  , IOMode (AppendMode, ReadMode, WriteMode)
   , hIsTerminalDevice
   , hPutStr
   , hPutStrLn
@@ -32,6 +31,7 @@ import System.IO
   , withBinaryFile
   , withFile
   )
+import System.IO.Error (isDoesNotExistError)
 import System.Posix.Process (getParentProcessID)
 import System.Process (rawSystem, readProcessWithExitCode)
 
@@ -87,28 +87,37 @@ usage handle = hPutStr handle $ unlines
   ]
 
 runNudge :: Bool -> IO ()
-runNudge onShellStart = do
-  when onShellStart $ do
-    tty <- hIsTerminalDevice stdout
-    unless tty exitSuccess
-    nested <- isNestedShell
-    when nested exitSuccess
+runNudge onShellStart
+  | onShellStart = nudge `catch` (\(_ :: IOException) -> exitSuccess)
+  | otherwise = nudge
+  where
+    nudge = do
+      when onShellStart $ do
+        tty <- hIsTerminalDevice stdout
+        unless tty exitSuccess
+        nested <- isNestedShell
+        when nested exitSuccess
 
-  catalog <- readCatalog
-  when (null catalog) $
-    if onShellStart
-      then exitSuccess
-      else do
-        hPutStrLn stderr "tool-of-the-day: catalog is empty"
-        exitWith (ExitFailure 1)
+      catalog <- readCatalog
+      when (null catalog) emptyCatalog
 
-  dir <- stateDir
-  createDirectoryIfMissing True dir
-  let seenFile = dir </> "seen"
+      dir <- stateDir
+      createDirectoryIfMissing True dir
+      let seenFile = dir </> "seen"
 
-  (pkg, bin) <- selectNext seenFile catalog
-  appendSeen seenFile (pkgName pkg) bin
-  printSuggestion pkg bin
+      seen <- readSeen seenFile
+      selection <- selectNext seen catalog
+      case selection of
+        Nothing -> emptyCatalog
+        Just (mode, pkg, bin) -> do
+          recordSeen mode seenFile (pkgName pkg) bin
+          printSuggestion pkg bin
+
+    emptyCatalog
+      | onShellStart = exitSuccess
+      | otherwise = do
+          hPutStrLn stderr "tool-of-the-day: catalog is empty"
+          exitWith (ExitFailure 1)
 
 printSuggestion :: Package -> String -> IO ()
 printSuggestion pkg bin =
@@ -133,9 +142,7 @@ listAll = do
 listSeen :: IO ()
 listSeen = do
   dir <- stateDir
-  let seenFile = dir </> "seen"
-  exists <- doesFileExist seenFile
-  content <- if exists then readFileUtf8 seenFile else pure ""
+  content <- readFileUtf8IfExists (dir </> "seen")
   let entries = concatMap parseSeenLine (lines content)
   if null entries
     then putStrLn "No tools seen yet in this cycle."
@@ -153,9 +160,7 @@ explain maybeCommand = do
     Just name -> pure name
     Nothing -> do
       dir <- stateDir
-      let seenFile = dir </> "seen"
-      exists <- doesFileExist seenFile
-      content <- if exists then readFileUtf8 seenFile else pure ""
+      content <- readFileUtf8IfExists (dir </> "seen")
       case lastMaybe (concatMap parseSeenLine (lines content)) of
         Just (_, bin) -> pure bin
         Nothing -> do
@@ -198,12 +203,8 @@ stateDir = do
 
 readCatalog :: IO [Package]
 readCatalog = do
-  exists <- doesFileExist catalogPath
-  if not exists
-    then pure []
-    else do
-      content <- readFileUtf8 catalogPath
-      pure (concatMap parseCatalogLine (lines content))
+  content <- readFileUtf8IfExists catalogPath
+  pure (concatMap parseCatalogLine (lines content))
 
 parseCatalogLine :: String -> [Package]
 parseCatalogLine line =
@@ -219,16 +220,12 @@ parseSeenLine line =
 
 readSeen :: FilePath -> IO (Set.Set (String, String))
 readSeen path = do
-  exists <- doesFileExist path
-  if not exists
-    then pure Set.empty
-    else do
-      content <- readFileUtf8 path
-      pure (Set.fromList (concatMap parseSeenLine (lines content)))
+  content <- readFileUtf8IfExists path
+  pure (Set.fromList (concatMap parseSeenLine (lines content)))
 
-appendSeen :: FilePath -> String -> String -> IO ()
-appendSeen path pkg bin =
-  withFile path AppendMode $ \handle -> do
+recordSeen :: IOMode -> FilePath -> String -> String -> IO ()
+recordSeen mode path pkg bin =
+  withFile path mode $ \handle -> do
     hSetEncoding handle utf8
     hPutStrLn handle (pkg ++ "\t" ++ bin)
 
@@ -241,17 +238,22 @@ eligibleFor seen = concatMap pick
       , not (Set.member (pkgName pkg, bin) seen)
       ]
 
-selectNext :: FilePath -> [Package] -> IO (Package, String)
-selectNext seenFile catalog = do
-  seen <- readSeen seenFile
+selectNext :: Set.Set (String, String) -> [Package] -> IO (Maybe (IOMode, Package, String))
+selectNext seen catalog =
   case eligibleFor seen catalog of
-    [] -> do
-      removeIfExists seenFile
-      selectNext seenFile catalog
-    (firstEligible : restEligible) -> do
-      index <- randomIndex (1 + length restEligible)
-      pure (atIndex index firstEligible restEligible)
+    (firstEligible : restEligible) ->
+      pick AppendMode firstEligible restEligible
+    [] ->
+      case eligibleFor Set.empty catalog of
+        (firstEligible : restEligible) ->
+          pick WriteMode firstEligible restEligible
+        [] -> pure Nothing
   where
+    pick mode firstEligible restEligible = do
+      index <- randomIndex (1 + length restEligible)
+      let (pkg, bin) = atIndex index firstEligible restEligible
+      pure (Just (mode, pkg, bin))
+
     atIndex :: Int -> a -> [a] -> a
     atIndex 0 current _ = current
     atIndex _ current [] = current
@@ -334,12 +336,16 @@ splitOn separator = go
       (chunk, []) -> [chunk]
       (chunk, _ : rest) -> chunk : go rest
 
-readFileUtf8 :: FilePath -> IO String
-readFileUtf8 path = do
-  bytes <- BS.readFile path
-  pure (T.unpack (TE.decodeUtf8With lenientDecode bytes))
+readFileUtf8IfExists :: FilePath -> IO String
+readFileUtf8IfExists path =
+  ( do
+      bytes <- BS.readFile path
+      pure (T.unpack (TE.decodeUtf8With lenientDecode bytes))
+  )
+    `catch` \err ->
+      if isDoesNotExistError err then pure "" else throwIO err
 
 removeIfExists :: FilePath -> IO ()
-removeIfExists path = do
-  exists <- doesFileExist path
-  when exists (removeFile path)
+removeIfExists path =
+  removeFile path `catch` \err ->
+    unless (isDoesNotExistError err) (throwIO err)
