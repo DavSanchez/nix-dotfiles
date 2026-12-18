@@ -68,7 +68,6 @@
 
   homebrew.casks = [
     "libreoffice"
-    "openemu"
   ];
 
   system.configurationRevision = config.rev or config.dirtyRev or null;
