@@ -4,7 +4,7 @@ import Control.Exception (IOException, try)
 import Control.Monad (unless, when)
 import qualified Data.ByteString as BS
 import Data.Char (isSpace)
-import Data.List (dropWhileEnd)
+import Data.List (dropWhileEnd, isSuffixOf)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -91,7 +91,7 @@ runNudge onShellStart = do
   when onShellStart $ do
     tty <- hIsTerminalDevice stdout
     unless tty exitSuccess
-    nested <- parentIsShell
+    nested <- isNestedShell
     when nested exitSuccess
 
   catalog <- readCatalog
@@ -268,38 +268,61 @@ randomIndex count
           pure (fromIntegral (value `mod` toInteger count))
         _ -> pure 0
 
-parentIsShell :: IO Bool
-parentIsShell = do
-  pid <- getParentProcessID
-  result <- try (readProcessWithExitCode "ps" ["-o", "comm=", "-p", show pid] "") :: IO (Either IOException (ExitCode, String, String))
-  case result of
-    Right (ExitSuccess, output, _) ->
-      let parent = stripLogin (takeFileName (trim output))
-      in pure (parent `elem` shellNames)
+isNestedShell :: IO Bool
+isNestedShell = do
+  shellPid <- getParentProcessID
+  ppidOut <- runPs ["-o", "ppid=", "-p", show shellPid]
+  case ppidOut >>= parsePid of
+    Just grandPid | grandPid > 1 -> do
+      commOut <- runPs ["-o", "comm=", "-p", show grandPid]
+      pure $ case commOut of
+        Just output -> normalizeShellName output `Set.member` shellNames
+        Nothing -> False
     _ -> pure False
+  where
+    runPs :: [String] -> IO (Maybe String)
+    runPs args = do
+      result <- try (readProcessWithExitCode "ps" args "") :: IO (Either IOException (ExitCode, String, String))
+      pure $ case result of
+        Right (ExitSuccess, output, _) -> Just output
+        _ -> Nothing
 
-shellNames :: [String]
+    parsePid :: String -> Maybe Integer
+    parsePid raw = case reads (trim raw) of
+      [(pid, "")] -> Just pid
+      _ -> Nothing
+
+    normalizeShellName :: String -> String
+    normalizeShellName = stripWrapper . stripLogin . takeFileName . trim
+
+shellNames :: Set.Set String
 shellNames =
-  [ "zsh"
-  , "fish"
-  , "nu"
-  , "bash"
-  , "sh"
-  , "dash"
-  , "ksh"
-  , "mksh"
-  , "tcsh"
-  , "csh"
-  , "pwsh"
-  , "elvish"
-  , "xonsh"
-  , "osh"
-  , "ysh"
-  ]
+  Set.fromList
+    [ "zsh"
+    , "fish"
+    , "nu"
+    , "bash"
+    , "sh"
+    , "dash"
+    , "ksh"
+    , "mksh"
+    , "tcsh"
+    , "csh"
+    , "pwsh"
+    , "elvish"
+    , "xonsh"
+    , "osh"
+    , "ysh"
+    ]
 
 stripLogin :: String -> String
 stripLogin ('-' : rest) = rest
 stripLogin name = name
+
+stripWrapper :: String -> String
+stripWrapper ('.' : name)
+  | "-wrapped" `isSuffixOf` name = take (length name - length "-wrapped") name
+stripWrapper name = name
 
 trim :: String -> String
 trim = dropWhile isSpace . dropWhileEnd isSpace
