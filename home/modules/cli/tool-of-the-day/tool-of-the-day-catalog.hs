@@ -1,18 +1,31 @@
 module Main (main) where
 
+import Control.Exception (IOException, try)
 import Control.Monad (filterM)
-import Data.List (intercalate, sort)
+import Data.List (intercalate, partition, sort)
 import qualified Data.ByteString as BS
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Text.Encoding.Error (lenientDecode)
-import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
+import System.Directory (doesDirectoryExist, listDirectory)
 import System.Environment (getArgs)
 import System.Exit (ExitCode (ExitFailure), exitWith)
 import System.FilePath ((</>))
 import System.IO (hPutStrLn, hSetEncoding, stderr, stdout, utf8)
-import System.Posix.Files (fileAccess)
+import System.Posix.Files
+  ( FileStatus
+  , fileMode
+  , getFileStatus
+  , groupExecuteMode
+  , intersectFileModes
+  , isRegularFile
+  , nullFileMode
+  , otherExecuteMode
+  , ownerExecuteMode
+  , unionFileModes
+  )
+import System.Posix.Types (FileMode)
 
 data Package = Package
   { pkgName :: String
@@ -51,61 +64,60 @@ buildCatalog :: [String] -> [Package] -> IO [(Package, [String])]
 buildCatalog ignorePatterns = go Set.empty
   where
     go _ [] = pure []
-    go seen (pkg : rest) = do
+    go !seen (pkg : rest) = do
       (seen', bins) <- collectBins ignorePatterns seen pkg
       entries <- go seen' rest
       pure $ if null bins then entries else (pkg, bins) : entries
 
 collectBins :: [String] -> Set.Set String -> Package -> IO (Set.Set String, [String])
-collectBins ignorePatterns seen pkg = do
-  exists <- doesDirectoryExist (pkgBinDir pkg)
+collectBins ignorePatterns !seen pkg = do
+  let dir = pkgBinDir pkg
+  exists <- doesDirectoryExist dir
   if not exists
     then pure (seen, [])
     else do
-      names <- listDirectory (pkgBinDir pkg)
-      executables <- filterM (isExecutableFile . (pkgBinDir pkg </>)) (sort (filter visibleName names))
-      let mainProgram = pkgMain pkg
-          ordered =
-            (if not (null mainProgram) && mainProgram `elem` executables then [mainProgram] else [])
-              ++ filter (/= mainProgram) executables
-      pure (addBins ignorePatterns seen ordered)
+      names <- listDirectory dir
+      let candidates =
+            [ name
+            | name <- sort names
+            , visibleName name
+            , Set.notMember name seen
+            , not (any (`globMatch` name) ignorePatterns)
+            ]
+      executables <- filterM (isExecutableFile . (dir </>)) candidates
+      let (mainBins, otherBins) = partition (== pkgMain pkg) executables
+          bins = mainBins ++ otherBins
+          !seen' = foldl' (flip Set.insert) seen bins
+      pure (seen', bins)
   where
     visibleName ('.' : _) = False
     visibleName _ = True
 
 isExecutableFile :: FilePath -> IO Bool
 isExecutableFile path = do
-  isFile <- doesFileExist path
-  if not isFile
-    then pure False
-    else fileAccess path False False True
-
-addBins :: [String] -> Set.Set String -> [String] -> (Set.Set String, [String])
-addBins ignorePatterns seen0 bins =
-  let (seen', reversed) = foldl step (seen0, []) bins
-  in (seen', reverse reversed)
+  result <- try (getFileStatus path) :: IO (Either IOException FileStatus)
+  pure $ case result of
+    Right st ->
+      isRegularFile st && intersectFileModes (fileMode st) executeModes /= nullFileMode
+    Left _ -> False
   where
-    step (seen, acc) name
-      | any (`globMatch` name) ignorePatterns = (seen, acc)
-      | Set.member name seen = (seen, acc)
-      | otherwise = (Set.insert name seen, name : acc)
+    executeModes :: FileMode
+    executeModes =
+      ownerExecuteMode `unionFileModes` groupExecuteMode `unionFileModes` otherExecuteMode
 
 renderEntry :: (Package, [String]) -> String
 renderEntry (pkg, bins) =
   intercalate "\t" (pkgName pkg : pkgDesc pkg : bins)
 
 globMatch :: String -> String -> Bool
-globMatch [] [] = True
-globMatch [] _ = False
-globMatch ('*' : patternRest) text =
-  globMatch patternRest text
-    || case text of
-      (_ : textRest) -> globMatch ('*' : patternRest) textRest
-      [] -> False
-globMatch ('?' : patternRest) (_ : textRest) = globMatch patternRest textRest
-globMatch (patternChar : patternRest) (textChar : textRest) =
-  patternChar == textChar && globMatch patternRest textRest
-globMatch _ _ = False
+globMatch pat0 txt0 = go pat0 txt0 Nothing
+  where
+    go ('*' : ps) ts _ = go ps ts (Just (ps, ts))
+    go ('?' : ps) (_ : ts) star = go ps ts star
+    go (p : ps) (t : ts) star | p == t = go ps ts star
+    go [] [] _ = True
+    go _ _ (Just (ps, _ : ts)) = go ps ts (Just (ps, ts))
+    go _ _ _ = False
 
 splitOn :: Char -> String -> [String]
 splitOn separator = go
