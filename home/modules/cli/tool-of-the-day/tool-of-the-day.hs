@@ -2,20 +2,26 @@ module Main (main) where
 
 import Control.Exception (IOException, catch, throwIO, try)
 import Control.Monad (unless, when)
+import Data.Bits (shiftL, (.|.))
 import qualified Data.ByteString as BS
 import Data.Char (isSpace)
-import Data.List (dropWhileEnd, isPrefixOf, isSuffixOf)
+import Data.List (dropWhileEnd, isPrefixOf, isSuffixOf, unsnoc)
+import Data.List.NonEmpty (NonEmpty ((:|)), nonEmpty)
+import qualified Data.List.NonEmpty as NE
+import Data.Maybe (mapMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Text.Encoding.Error (lenientDecode)
+import Data.Word (Word64)
 import System.Directory
-  ( createDirectoryIfMissing
+  ( XdgDirectory (XdgState)
+  , createDirectoryIfMissing
   , findExecutable
-  , getHomeDirectory
+  , getXdgDirectory
   , removeFile
   )
-import System.Environment (getArgs, lookupEnv)
+import System.Environment (getArgs)
 import System.Exit (ExitCode (ExitFailure, ExitSuccess), exitSuccess, exitWith)
 import System.FilePath ((</>), takeFileName)
 import System.IO
@@ -39,9 +45,9 @@ catalogPath :: FilePath
 catalogPath = "__TOOL_OF_THE_DAY_CATALOG__"
 
 data Package = Package
-  { pkgName :: String
-  , pkgDesc :: String
-  , pkgBins :: [String]
+  { pkgName :: !String
+  , pkgDesc :: !String
+  , pkgBins :: !(NonEmpty String)
   }
 
 main :: IO ()
@@ -102,19 +108,18 @@ runNudge onShellStart
         when nested exitSuccess
 
       catalog <- readCatalog
-      when (null catalog) emptyCatalog
+      neCatalog <- case nonEmpty catalog of
+        Nothing -> emptyCatalog
+        Just ne -> pure ne
 
       dir <- stateDir
       createDirectoryIfMissing True dir
       let seenFile = dir </> "seen"
 
       seen <- readSeen seenFile
-      selection <- selectNext seen catalog
-      case selection of
-        Nothing -> emptyCatalog
-        Just (mode, pkg, bin) -> do
-          recordSeen mode seenFile (pkgName pkg) bin
-          printSuggestion pkg bin
+      (mode, pkg, bin) <- selectNext seen neCatalog
+      recordSeen mode seenFile (pkgName pkg) bin
+      printSuggestion pkg bin
 
     emptyCatalog
       | onShellStart = exitSuccess
@@ -124,13 +129,11 @@ runNudge onShellStart
 
 printSuggestion :: Package -> String -> IO ()
 printSuggestion pkg bin =
-  if bin == pkgName pkg
-    then putStrLn ("💡 " ++ bin ++ " — " ++ pkgDesc pkg ++ "  ·  tldr " ++ bin)
-    else
-      putStrLn
-        ( "💡 " ++ bin ++ " (" ++ pkgName pkg ++ ") — " ++ pkgDesc pkg
-            ++ "  ·  tldr " ++ bin
-        )
+  putStrLn ("💡 " ++ label ++ " — " ++ pkgDesc pkg ++ "  ·  tldr " ++ bin)
+  where
+    label
+      | bin == pkgName pkg = bin
+      | otherwise = bin ++ " (" ++ pkgName pkg ++ ")"
 
 listAll :: IO ()
 listAll = do
@@ -145,8 +148,7 @@ listAll = do
 listSeen :: IO ()
 listSeen = do
   dir <- stateDir
-  content <- readFileUtf8IfExists (dir </> "seen")
-  let entries = concatMap parseSeenLine (lines content)
+  entries <- readSeenEntries (dir </> "seen")
   if null entries
     then putStrLn "No tools seen yet in this cycle."
     else mapM_ (\(pkg, bin) -> putStrLn (bin ++ " (" ++ pkg ++ ")")) entries
@@ -163,8 +165,8 @@ explain maybeCommand = do
     Just name -> pure name
     Nothing -> do
       dir <- stateDir
-      content <- readFileUtf8IfExists (dir </> "seen")
-      case lastMaybe (concatMap parseSeenLine (lines content)) of
+      entries <- readSeenEntries (dir </> "seen")
+      case snd <$> unsnoc entries of
         Just (_, bin) -> pure bin
         Nothing -> do
           hPutStrLn stderr "tool-of-the-day: no suggestion yet; pass a command to --explain"
@@ -189,46 +191,35 @@ runHelp command = do
     Right ExitSuccess -> exitSuccess
     Right code -> exitWith code
 
-lastMaybe :: [a] -> Maybe a
-lastMaybe = foldl (\_ item -> Just item) Nothing
-
 stateDir :: IO FilePath
-stateDir = do
-  xdg <- lookupEnv "XDG_STATE_HOME"
-  case xdg of
-    Just dir | not (null dir) -> pure (dir </> "tool-of-the-day")
-    _ -> do
-      homeEnv <- lookupEnv "HOME"
-      home <- case homeEnv of
-        Just dir | not (null dir) -> pure dir
-        _ -> getHomeDirectory
-      pure (home </> ".local" </> "state" </> "tool-of-the-day")
+stateDir = getXdgDirectory XdgState "tool-of-the-day"
 
 readCatalog :: IO [Package]
 readCatalog = do
   content <- readFileUtf8IfExists catalogPath
-  pure (concatMap parseCatalogLine (lines content))
+  pure (mapMaybe parseCatalogLine (lines content))
 
-parseCatalogLine :: String -> [Package]
+parseCatalogLine :: String -> Maybe Package
 parseCatalogLine line =
   case splitOn '\t' line of
     (name : desc : rawBins)
       | not (null name) ->
-          case filter (not . null) rawBins of
-            bins@(_ : _) -> [Package name desc bins]
-            [] -> []
-    _ -> []
+          Package name desc <$> nonEmpty (filter (not . null) rawBins)
+    _ -> Nothing
 
-parseSeenLine :: String -> [(String, String)]
+parseSeenLine :: String -> Maybe (String, String)
 parseSeenLine line =
   case splitOn '\t' line of
-    [pkg, bin] | not (null pkg), not (null bin) -> [(pkg, bin)]
-    _ -> []
+    [pkg, bin] | not (null pkg), not (null bin) -> Just (pkg, bin)
+    _ -> Nothing
+
+readSeenEntries :: FilePath -> IO [(String, String)]
+readSeenEntries path = do
+  content <- readFileUtf8IfExists path
+  pure (mapMaybe parseSeenLine (lines content))
 
 readSeen :: FilePath -> IO (Set.Set (String, String))
-readSeen path = do
-  content <- readFileUtf8IfExists path
-  pure (Set.fromList (concatMap parseSeenLine (lines content)))
+readSeen path = Set.fromList <$> readSeenEntries path
 
 recordSeen :: IOMode -> FilePath -> String -> String -> IO ()
 recordSeen mode path pkg bin =
@@ -236,30 +227,24 @@ recordSeen mode path pkg bin =
     hSetEncoding handle utf8
     hPutStrLn handle (pkg ++ "\t" ++ bin)
 
-eligibleFor :: Set.Set (String, String) -> [Package] -> [(Package, String)]
-eligibleFor seen = concatMap pick
-  where
-    pick pkg =
-      [ (pkg, bin)
-      | bin <- pkgBins pkg
-      , not (Set.member (pkgName pkg, bin) seen)
-      ]
+allCandidates :: NonEmpty Package -> NonEmpty (Package, String)
+allCandidates catalog = catalog >>= \pkg -> (pkg,) <$> pkgBins pkg
 
-selectNext :: Set.Set (String, String) -> [Package] -> IO (Maybe (IOMode, Package, String))
+selectNext :: Set.Set (String, String) -> NonEmpty Package -> IO (IOMode, Package, String)
 selectNext seen catalog =
-  case eligibleFor seen catalog of
+  case NE.filter isUnseen candidates of
     (firstEligible : restEligible) ->
-      pick AppendMode firstEligible restEligible
+      pick AppendMode (firstEligible :| restEligible)
     [] ->
-      case eligibleFor Set.empty catalog of
-        (firstEligible : restEligible) ->
-          pick WriteMode firstEligible restEligible
-        [] -> pure Nothing
+      pick WriteMode candidates
   where
-    pick mode firstEligible restEligible = do
+    candidates = allCandidates catalog
+    isUnseen (pkg, bin) = Set.notMember (pkgName pkg, bin) seen
+
+    pick mode (firstEligible :| restEligible) = do
       index <- randomIndex (1 + length restEligible)
       let (pkg, bin) = atIndex index firstEligible restEligible
-      pure (Just (mode, pkg, bin))
+      pure (mode, pkg, bin)
 
     atIndex :: Int -> a -> [a] -> a
     atIndex 0 current _ = current
@@ -273,8 +258,8 @@ randomIndex count
       result <- try (withBinaryFile "/dev/urandom" ReadMode (\handle -> BS.hGet handle 8)) :: IO (Either IOException BS.ByteString)
       case result of
         Right bytes | BS.length bytes == 8 -> do
-          let value = BS.foldl' (\acc byte -> acc * 256 + fromIntegral byte) (0 :: Integer) bytes
-          pure (fromIntegral (value `mod` toInteger count))
+          let value = BS.foldl' (\acc byte -> (acc `shiftL` 8) .|. fromIntegral byte) (0 :: Word64) bytes
+          pure (fromIntegral (value `rem` fromIntegral count))
         _ -> pure 0
 
 isNestedShell :: IO Bool

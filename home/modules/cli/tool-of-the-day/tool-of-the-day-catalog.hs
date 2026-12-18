@@ -3,6 +3,7 @@ module Main (main) where
 import Control.Exception (IOException, try)
 import Control.Monad (filterM)
 import Data.List (intercalate, partition, sort)
+import Data.List.NonEmpty (NonEmpty, nonEmpty, toList)
 import qualified Data.ByteString as BS
 import qualified Data.Set as Set
 import qualified Data.Text as T
@@ -28,10 +29,10 @@ import System.Posix.Files
 import System.Posix.Types (FileMode)
 
 data Package = Package
-  { pkgName :: String
-  , pkgDesc :: String
-  , pkgMain :: String
-  , pkgBinDir :: String
+  { pkgName :: !String
+  , pkgDesc :: !String
+  , pkgMain :: !String
+  , pkgBinDir :: !FilePath
   }
 
 main :: IO ()
@@ -42,32 +43,37 @@ main = do
   case args of
     (manifestPath : ignorePatterns) -> do
       content <- readFileUtf8 manifestPath
-      packages <- parseManifest (lines content)
+      packages <- case parseManifest (lines content) of
+        Right pkgs -> pure pkgs
+        Left err -> do
+          hPutStrLn stderr err
+          exitWith (ExitFailure 1)
       entries <- buildCatalog ignorePatterns packages
       mapM_ (hPutStrLn stdout . renderEntry) entries
     [] -> do
       hPutStrLn stderr "usage: tool-of-the-day-catalog-builder MANIFEST [IGNORE_PATTERN...]"
       exitWith (ExitFailure 2)
 
-parseManifest :: [String] -> IO [Package]
-parseManifest = mapM parseLine . filter (not . null)
+parseManifest :: [String] -> Either String [Package]
+parseManifest = traverse parseLine . filter (not . null . snd) . zip [1 :: Int ..]
   where
-    parseLine line =
+    parseLine (lineNum, line) =
       case splitOn '\t' line of
         [name, desc, mainProgram, binDir] ->
-          pure (Package name desc mainProgram binDir)
-        _ -> do
-          hPutStrLn stderr "tool-of-the-day: malformed manifest line"
-          exitWith (ExitFailure 1)
+          Right (Package name desc mainProgram binDir)
+        _ ->
+          Left ("tool-of-the-day: malformed manifest at line " ++ show lineNum)
 
-buildCatalog :: [String] -> [Package] -> IO [(Package, [String])]
+buildCatalog :: [String] -> [Package] -> IO [(Package, NonEmpty String)]
 buildCatalog ignorePatterns = go Set.empty
   where
     go _ [] = pure []
     go !seen (pkg : rest) = do
       (seen', bins) <- collectBins ignorePatterns seen pkg
       entries <- go seen' rest
-      pure $ if null bins then entries else (pkg, bins) : entries
+      pure $ case nonEmpty bins of
+        Nothing -> entries
+        Just neBins -> (pkg, neBins) : entries
 
 collectBins :: [String] -> Set.Set String -> Package -> IO (Set.Set String, [String])
 collectBins ignorePatterns !seen pkg = do
@@ -105,9 +111,9 @@ isExecutableFile path = do
     executeModes =
       ownerExecuteMode `unionFileModes` groupExecuteMode `unionFileModes` otherExecuteMode
 
-renderEntry :: (Package, [String]) -> String
+renderEntry :: (Package, NonEmpty String) -> String
 renderEntry (pkg, bins) =
-  intercalate "\t" (pkgName pkg : pkgDesc pkg : bins)
+  intercalate "\t" (pkgName pkg : pkgDesc pkg : toList bins)
 
 globMatch :: String -> String -> Bool
 globMatch pat0 txt0 = go pat0 txt0 Nothing
