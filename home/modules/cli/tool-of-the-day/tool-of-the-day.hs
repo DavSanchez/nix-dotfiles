@@ -1,18 +1,20 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 module Main (main) where
 
 import Control.Exception (IOException, catch, throwIO, try)
 import Control.Monad (unless, when)
 import Data.Bits (shiftL, (.|.))
 import qualified Data.ByteString as BS
-import Data.Char (isSpace)
-import Data.List (dropWhileEnd, isPrefixOf, isSuffixOf, unsnoc)
+import Data.List (isPrefixOf, unsnoc)
 import Data.List.NonEmpty (NonEmpty ((:|)), nonEmpty)
 import qualified Data.List.NonEmpty as NE
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import Data.Text.Encoding.Error (lenientDecode)
+import qualified Data.Text.IO as TIO
+import qualified Data.Text.Read as TR
 import Data.Word (Word64)
 import System.Directory
   ( XdgDirectory (XdgState)
@@ -45,9 +47,9 @@ catalogPath :: FilePath
 catalogPath = "__TOOL_OF_THE_DAY_CATALOG__"
 
 data Package = Package
-  { pkgName :: !String
-  , pkgDesc :: !String
-  , pkgBins :: !(NonEmpty String)
+  { pkgName :: !T.Text
+  , pkgDesc :: !T.Text
+  , pkgBins :: !(NonEmpty T.Text)
   }
 
 main :: IO ()
@@ -65,7 +67,7 @@ main = do
     ["--explain", command]
       | not (null command)
       , not ("-" `isPrefixOf` command) ->
-          explain (Just command)
+          explain (Just (T.pack command))
     ["--help"] -> usage stdout
     ["-h"] -> usage stdout
     _ -> do
@@ -127,13 +129,13 @@ runNudge onShellStart
           hPutStrLn stderr "tool-of-the-day: catalog is empty"
           exitWith (ExitFailure 1)
 
-printSuggestion :: Package -> String -> IO ()
+printSuggestion :: Package -> T.Text -> IO ()
 printSuggestion pkg bin =
-  putStrLn ("💡 " ++ label ++ " — " ++ pkgDesc pkg ++ "  ·  tldr " ++ bin)
+  TIO.putStrLn ("💡 " <> label <> " — " <> pkgDesc pkg <> "  ·  tldr " <> bin)
   where
     label
       | bin == pkgName pkg = bin
-      | otherwise = bin ++ " (" ++ pkgName pkg ++ ")"
+      | otherwise = bin <> " (" <> pkgName pkg <> ")"
 
 listAll :: IO ()
 listAll = do
@@ -143,25 +145,25 @@ listAll = do
     catalog
   where
     printEntry pkg bin =
-      putStrLn (bin ++ " (" ++ pkgName pkg ++ ") — " ++ pkgDesc pkg)
+      TIO.putStrLn (bin <> " (" <> pkgName pkg <> ") — " <> pkgDesc pkg)
 
 listSeen :: IO ()
 listSeen = do
   dir <- stateDir
   entries <- readSeenEntries (dir </> "seen")
   if null entries
-    then putStrLn "No tools seen yet in this cycle."
-    else mapM_ (\(pkg, bin) -> putStrLn (bin ++ " (" ++ pkg ++ ")")) entries
+    then TIO.putStrLn "No tools seen yet in this cycle."
+    else mapM_ (\(pkg, bin) -> TIO.putStrLn (bin <> " (" <> pkg <> ")")) entries
 
 resetCycle :: IO ()
 resetCycle = do
   dir <- stateDir
   removeIfExists (dir </> "seen")
-  putStrLn "Cleared the tool-of-the-day cycle."
+  TIO.putStrLn "Cleared the tool-of-the-day cycle."
 
-explain :: Maybe String -> IO ()
+explain :: Maybe T.Text -> IO ()
 explain maybeCommand = do
-  command <- case maybeCommand of
+  commandText <- case maybeCommand of
     Just name -> pure name
     Nothing -> do
       dir <- stateDir
@@ -172,6 +174,7 @@ explain maybeCommand = do
           hPutStrLn stderr "tool-of-the-day: no suggestion yet; pass a command to --explain"
           exitWith (ExitFailure 1)
 
+  let command = T.unpack commandText
   tldrPath <- findExecutable "tldr"
   tldrResult <- case tldrPath of
     Nothing -> pure Nothing
@@ -197,40 +200,40 @@ stateDir = getXdgDirectory XdgState "tool-of-the-day"
 readCatalog :: IO [Package]
 readCatalog = do
   content <- readFileUtf8IfExists catalogPath
-  pure (mapMaybe parseCatalogLine (lines content))
+  pure (mapMaybe parseCatalogLine (T.lines content))
 
-parseCatalogLine :: String -> Maybe Package
+parseCatalogLine :: T.Text -> Maybe Package
 parseCatalogLine line =
-  case splitOn '\t' line of
+  case T.split (== '\t') line of
     (name : desc : rawBins)
-      | not (null name) ->
-          Package name desc <$> nonEmpty (filter (not . null) rawBins)
+      | not (T.null name) ->
+          Package name desc <$> nonEmpty (filter (not . T.null) rawBins)
     _ -> Nothing
 
-parseSeenLine :: String -> Maybe (String, String)
+parseSeenLine :: T.Text -> Maybe (T.Text, T.Text)
 parseSeenLine line =
-  case splitOn '\t' line of
-    [pkg, bin] | not (null pkg), not (null bin) -> Just (pkg, bin)
+  case T.split (== '\t') line of
+    [pkg, bin] | not (T.null pkg), not (T.null bin) -> Just (pkg, bin)
     _ -> Nothing
 
-readSeenEntries :: FilePath -> IO [(String, String)]
+readSeenEntries :: FilePath -> IO [(T.Text, T.Text)]
 readSeenEntries path = do
   content <- readFileUtf8IfExists path
-  pure (mapMaybe parseSeenLine (lines content))
+  pure (mapMaybe parseSeenLine (T.lines content))
 
-readSeen :: FilePath -> IO (Set.Set (String, String))
+readSeen :: FilePath -> IO (Set.Set (T.Text, T.Text))
 readSeen path = Set.fromList <$> readSeenEntries path
 
-recordSeen :: IOMode -> FilePath -> String -> String -> IO ()
+recordSeen :: IOMode -> FilePath -> T.Text -> T.Text -> IO ()
 recordSeen mode path pkg bin =
   withFile path mode $ \handle -> do
     hSetEncoding handle utf8
-    hPutStrLn handle (pkg ++ "\t" ++ bin)
+    TIO.hPutStrLn handle (pkg <> "\t" <> bin)
 
-allCandidates :: NonEmpty Package -> NonEmpty (Package, String)
+allCandidates :: NonEmpty Package -> NonEmpty (Package, T.Text)
 allCandidates catalog = catalog >>= \pkg -> (pkg,) <$> pkgBins pkg
 
-selectNext :: Set.Set (String, String) -> NonEmpty Package -> IO (IOMode, Package, String)
+selectNext :: Set.Set (T.Text, T.Text) -> NonEmpty Package -> IO (IOMode, Package, T.Text)
 selectNext seen catalog =
   case NE.filter isUnseen candidates of
     (firstEligible : restEligible) ->
@@ -282,14 +285,15 @@ isNestedShell = do
         _ -> Nothing
 
     parsePid :: String -> Maybe Integer
-    parsePid raw = case reads (trim raw) of
-      [(pid, "")] -> Just pid
+    parsePid raw = case TR.decimal (T.strip (T.pack raw)) of
+      Right (pid, rest) | T.null rest -> Just pid
       _ -> Nothing
 
-    normalizeShellName :: String -> String
-    normalizeShellName = stripWrapper . stripLogin . takeFileName . trim
+    normalizeShellName :: String -> T.Text
+    normalizeShellName =
+      stripWrapper . stripLogin . T.pack . takeFileName . T.unpack . T.strip . T.pack
 
-shellNames :: Set.Set String
+shellNames :: Set.Set T.Text
 shellNames =
   Set.fromList
     [ "zsh"
@@ -309,33 +313,16 @@ shellNames =
     , "ysh"
     ]
 
-stripLogin :: String -> String
-stripLogin ('-' : rest) = rest
-stripLogin name = name
+stripLogin :: T.Text -> T.Text
+stripLogin name = fromMaybe name (T.stripPrefix "-" name)
 
-stripWrapper :: String -> String
-stripWrapper ('.' : name)
-  | "-wrapped" `isSuffixOf` name = take (length name - length "-wrapped") name
-stripWrapper name = name
+stripWrapper :: T.Text -> T.Text
+stripWrapper name = fromMaybe name (T.stripPrefix "." name >>= T.stripSuffix "-wrapped")
 
-trim :: String -> String
-trim = dropWhile isSpace . dropWhileEnd isSpace
-
-splitOn :: Char -> String -> [String]
-splitOn separator = go
-  where
-    go text = case break (== separator) text of
-      (chunk, []) -> [chunk]
-      (chunk, _ : rest) -> chunk : go rest
-
-readFileUtf8IfExists :: FilePath -> IO String
+readFileUtf8IfExists :: FilePath -> IO T.Text
 readFileUtf8IfExists path =
-  ( do
-      bytes <- BS.readFile path
-      pure (T.unpack (TE.decodeUtf8With lenientDecode bytes))
-  )
-    `catch` \err ->
-      if isDoesNotExistError err then pure "" else throwIO err
+  (TE.decodeUtf8Lenient <$> BS.readFile path) `catch` \err ->
+    if isDoesNotExistError err then pure T.empty else throwIO err
 
 removeIfExists :: FilePath -> IO ()
 removeIfExists path =
