@@ -125,7 +125,7 @@
 
       agent_servers = {
         # ACP registry id (`zed: acp registry`), not an extension id.
-        opencode-v2 = {
+        opencode = {
           default_config_options = {
             mode = "build";
             model = "opencode-go/deepseek-v4.1-flash";
