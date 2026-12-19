@@ -129,12 +129,33 @@ runNudge onShellStart
           exitWith (ExitFailure 1)
 
 printSuggestion :: Package -> T.Text -> IO ()
-printSuggestion pkg bin =
-  TIO.putStrLn ("💡 " <> label <> " — " <> pkgDesc pkg <> "  ·  tldr " <> bin)
-  where
-    label
-      | bin == pkgName pkg = bin
-      | otherwise = bin <> " (" <> pkgName pkg <> ")"
+printSuggestion pkg bin = do
+  color <- shouldColorize
+  let paint = style color
+      label
+        | bin == pkgName pkg = paint "1;32" bin
+        | otherwise = paint "1;32" bin <> paint "2" (" (" <> pkgName pkg <> ")")
+  TIO.putStrLn (paint "1;33" "💡 Tool of the day:")
+  TIO.putStrLn
+    ( "  "
+        <> label
+        <> paint "2" " — "
+        <> pkgDesc pkg
+        <> paint "2" "  ·  "
+        <> paint "36" ("tldr " <> bin)
+    )
+
+shouldColorize :: IO Bool
+shouldColorize = do
+  tty <- hIsTerminalDevice stdout
+  noColor <- lookupEnv "NO_COLOR"
+  term <- lookupEnv "TERM"
+  pure (tty && maybe True null noColor && maybe True (/= "dumb") term)
+
+style :: Bool -> T.Text -> T.Text -> T.Text
+style enabled code text
+  | enabled = "\ESC[" <> code <> "m" <> text <> "\ESC[0m"
+  | otherwise = text
 
 listAll :: IO ()
 listAll = do
