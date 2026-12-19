@@ -15,10 +15,10 @@ in
     ./system.nix
     ./television.nix
     ./terminal.nix
-    ./tool-of-the-day
+    ./tool-roulette
   ];
 
-  programs.toolOfTheDay.enable = lib.mkDefault true;
+  programs.toolRoulette.enable = lib.mkDefault true;
 
   home.packages =
     with pkgs;

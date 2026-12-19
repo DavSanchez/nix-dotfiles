@@ -53,7 +53,7 @@ main = do
       entries <- buildCatalog ignorePatterns packages
       mapM_ (TIO.hPutStrLn stdout . renderEntry) entries
     [] -> do
-      hPutStrLn stderr "usage: tool-of-the-day-catalog-builder MANIFEST [IGNORE_PATTERN...]"
+      hPutStrLn stderr "usage: tool-roulette-catalog-builder MANIFEST [IGNORE_PATTERN...]"
       exitWith (ExitFailure 2)
 
 parseManifest :: T.Text -> Either String [Package]
@@ -65,7 +65,7 @@ parseManifest =
         [name, desc, mainProgram, binDir] ->
           Right (Package name desc (T.unpack mainProgram) (T.unpack binDir))
         _ ->
-          Left ("tool-of-the-day: malformed manifest at line " ++ show lineNum)
+          Left ("tool-roulette: malformed manifest at line " ++ show lineNum)
 
 buildCatalog :: [String] -> [Package] -> IO [(Package, NonEmpty String)]
 buildCatalog ignorePatterns = go Set.empty

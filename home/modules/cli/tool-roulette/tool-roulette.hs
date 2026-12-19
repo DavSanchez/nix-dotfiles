@@ -68,7 +68,7 @@ main = do
     ["--help"] -> usage stdout
     ["-h"] -> usage stdout
     _ -> do
-      hPutStrLn stderr ("tool-of-the-day: unknown option: " ++ unwords args)
+      hPutStrLn stderr ("tool-roulette: unknown option: " ++ unwords args)
       usage stderr
       exitWith (ExitFailure 2)
 
@@ -76,7 +76,7 @@ usage :: Handle -> IO ()
 usage handle =
   hPutStr handle $
     unlines
-      [ "Usage: tool-of-the-day [OPTION]",
+      [ "Usage: tool-roulette [OPTION]",
         "",
         "Print one tool declared in your Home Manager configuration, chosen without",
         "repeats until every tool has had a turn. Also runs automatically in fresh",
@@ -93,7 +93,7 @@ usage handle =
         "  -h, --help        Show this help",
         "",
         "Expand a suggestion with:  tldr <command>   or   <command> --help",
-        "State: $XDG_STATE_HOME/tool-of-the-day (or ~/.local/state/tool-of-the-day)"
+        "State: $XDG_STATE_HOME/tool-roulette (or ~/.local/state/tool-roulette)"
       ]
 
 runNudge :: Bool -> IO ()
@@ -125,7 +125,7 @@ runNudge onShellStart
     emptyCatalog
       | onShellStart = exitSuccess
       | otherwise = do
-          hPutStrLn stderr "tool-of-the-day: catalog is empty"
+          hPutStrLn stderr "tool-roulette: catalog is empty"
           exitWith (ExitFailure 1)
 
 printSuggestion :: Package -> T.Text -> IO ()
@@ -135,7 +135,7 @@ printSuggestion pkg bin = do
       label
         | bin == pkgName pkg = paint "1;32" bin
         | otherwise = paint "1;32" bin <> paint "2" (" (" <> pkgName pkg <> ")")
-  TIO.putStrLn (paint "1;33" "💡 Tool of the day:")
+  TIO.putStrLn (paint "1;33" "🎲 Tool roulette:")
   TIO.putStrLn
     ( "  "
         <> label
@@ -179,7 +179,7 @@ resetCycle :: IO ()
 resetCycle = do
   dir <- stateDir
   removeIfExists (dir </> "seen")
-  TIO.putStrLn "Cleared the tool-of-the-day cycle."
+  TIO.putStrLn "Cleared the tool-roulette cycle."
 
 explain :: Maybe T.Text -> IO ()
 explain maybeCommand = do
@@ -191,7 +191,7 @@ explain maybeCommand = do
       case snd <$> unsnoc entries of
         Just (_, bin) -> pure bin
         Nothing -> do
-          hPutStrLn stderr "tool-of-the-day: no suggestion yet; pass a command to --explain"
+          hPutStrLn stderr "tool-roulette: no suggestion yet; pass a command to --explain"
           exitWith (ExitFailure 1)
 
   let command = T.unpack commandText
@@ -209,17 +209,17 @@ runHelp command = do
   result <- try (rawSystem command ["--help"]) :: IO (Either IOException ExitCode)
   case result of
     Left _ -> do
-      hPutStrLn stderr ("tool-of-the-day: cannot run " ++ command ++ " --help")
+      hPutStrLn stderr ("tool-roulette: cannot run " ++ command ++ " --help")
       exitWith (ExitFailure 1)
     Right ExitSuccess -> exitSuccess
     Right code -> exitWith code
 
 stateDir :: IO FilePath
-stateDir = getXdgDirectory XdgState "tool-of-the-day"
+stateDir = getXdgDirectory XdgState "tool-roulette"
 
 readCatalog :: IO [Package]
 readCatalog = do
-  maybePath <- lookupEnv "TOOL_OF_THE_DAY_CATALOG"
+  maybePath <- lookupEnv "TOOL_ROULETTE_CATALOG"
   case maybePath of
     Just path | not (null path) -> do
       content <- readFileUtf8IfExists path
