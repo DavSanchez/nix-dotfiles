@@ -4,9 +4,9 @@ module Main (main) where
 
 import Control.Exception (IOException, try)
 import Control.Monad (filterM)
+import qualified Data.ByteString as BS
 import Data.List (partition, sort)
 import Data.List.NonEmpty (NonEmpty, nonEmpty, toList)
-import qualified Data.ByteString as BS
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -17,24 +17,24 @@ import System.Exit (ExitCode (ExitFailure), exitWith)
 import System.FilePath ((</>))
 import System.IO (hPutStrLn, hSetEncoding, stderr, stdout, utf8)
 import System.Posix.Files
-  ( FileStatus
-  , fileMode
-  , getFileStatus
-  , groupExecuteMode
-  , intersectFileModes
-  , isRegularFile
-  , nullFileMode
-  , otherExecuteMode
-  , ownerExecuteMode
-  , unionFileModes
+  ( FileStatus,
+    fileMode,
+    getFileStatus,
+    groupExecuteMode,
+    intersectFileModes,
+    isRegularFile,
+    nullFileMode,
+    otherExecuteMode,
+    ownerExecuteMode,
+    unionFileModes,
   )
 import System.Posix.Types (FileMode)
 
 data Package = Package
-  { pkgName :: !T.Text
-  , pkgDesc :: !T.Text
-  , pkgMain :: !String
-  , pkgBinDir :: !FilePath
+  { pkgName :: !T.Text,
+    pkgDesc :: !T.Text,
+    pkgMain :: !String,
+    pkgBinDir :: !FilePath
   }
 
 main :: IO ()
@@ -88,10 +88,10 @@ collectBins ignorePatterns !seen pkg = do
       names <- listDirectory dir
       let candidates =
             [ name
-            | name <- sort names
-            , visibleName name
-            , Set.notMember name seen
-            , not (any (`globMatch` name) ignorePatterns)
+            | name <- sort names,
+              visibleName name,
+              Set.notMember name seen,
+              not (any (`globMatch` name) ignorePatterns)
             ]
       executables <- filterM (isExecutableFile . (dir </>)) candidates
       let (mainBins, otherBins) = partition (== pkgMain pkg) executables

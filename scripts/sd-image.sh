@@ -11,7 +11,7 @@ fi
 
 host=$1
 case "$host" in
-  mora|bruma|duende) ;;
+  mora | bruma | duende) ;;
   *)
     printf 'error: unsupported Pi host: %s\n' "$host" >&2
     exit 2
@@ -26,7 +26,9 @@ cd "$repo_root" || exit
 # sd-image/ (plus nix-support/); the pure build itself carries no key.
 out="$(nix build --no-link --print-out-paths ".#packages.aarch64-linux.${host}-sd-image")"
 image="$(find "$out/sd-image" -maxdepth 1 -type f -print -quit)"
-[[ -n "$image" ]] || { echo "error: no image file found under $out/sd-image" >&2; exit 1; }
+[[ -n "$image" ]] || {
+  echo "error: no image file found under $out/sd-image" >&2; exit 1
+}
 
 key="$repo_root/local/host-keys/${host}.ed25519"
 if [[ ! -f "$key" ]]; then
@@ -51,13 +53,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-nix run --inputs-from . nixpkgs#zstd -- -dc "$image" > "$work/disk.img"
+nix run --inputs-from . nixpkgs#zstd -- -dc "$image" >"$work/disk.img"
 # MBR partition entry 2: type byte at 466, start LBA at 470, sector count at 474.
 ptype="$(dd if="$work/disk.img" bs=1 skip=466 count=1 2>/dev/null | od -An -tu1 | tr -d '[:space:]')"
-[[ "$ptype" == "131" ]] || { echo "error: MBR entry 2 is not a Linux (0x83) partition (type byte $ptype)" >&2; exit 1; }
+[[ "$ptype" == "131" ]] || {
+  echo "error: MBR entry 2 is not a Linux (0x83) partition (type byte $ptype)" >&2; exit 1
+}
 lba="$(dd if="$work/disk.img" bs=1 skip=470 count=4 2>/dev/null | od -An -tu4 | tr -d '[:space:]')"
 sectors="$(dd if="$work/disk.img" bs=1 skip=474 count=4 2>/dev/null | od -An -tu4 | tr -d '[:space:]')"
-[[ -n "$lba" && -n "$sectors" ]] || { echo "error: could not read the root partition table" >&2; exit 1; }
+[[ -n "$lba" && -n "$sectors" ]] || {
+  echo "error: could not read the root partition table" >&2; exit 1
+}
 dd if="$work/disk.img" of="$work/root.img" bs=512 skip="$lba" count="$sectors" 2>/dev/null
 
 # Stage the key next to the extracted filesystem; debugfs uses relative paths
