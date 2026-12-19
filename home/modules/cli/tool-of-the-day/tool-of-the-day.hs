@@ -17,36 +17,36 @@ import qualified Data.Text.IO as TIO
 import qualified Data.Text.Read as TR
 import Data.Word (Word64)
 import System.Directory
-  ( XdgDirectory (XdgState)
-  , createDirectoryIfMissing
-  , findExecutable
-  , getXdgDirectory
-  , removeFile
+  ( XdgDirectory (XdgState),
+    createDirectoryIfMissing,
+    findExecutable,
+    getXdgDirectory,
+    removeFile,
   )
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (ExitFailure, ExitSuccess), exitSuccess, exitWith)
-import System.FilePath ((</>), takeFileName)
+import System.FilePath (takeFileName, (</>))
 import System.IO
-  ( Handle
-  , IOMode (AppendMode, ReadMode, WriteMode)
-  , hIsTerminalDevice
-  , hPutStr
-  , hPutStrLn
-  , hSetEncoding
-  , stderr
-  , stdout
-  , utf8
-  , withBinaryFile
-  , withFile
+  ( Handle,
+    IOMode (AppendMode, ReadMode, WriteMode),
+    hIsTerminalDevice,
+    hPutStr,
+    hPutStrLn,
+    hSetEncoding,
+    stderr,
+    stdout,
+    utf8,
+    withBinaryFile,
+    withFile,
   )
 import System.IO.Error (isDoesNotExistError)
 import System.Posix.Process (getParentProcessID)
 import System.Process (rawSystem, readProcessWithExitCode)
 
 data Package = Package
-  { pkgName :: !T.Text
-  , pkgDesc :: !T.Text
-  , pkgBins :: !(NonEmpty T.Text)
+  { pkgName :: !T.Text,
+    pkgDesc :: !T.Text,
+    pkgBins :: !(NonEmpty T.Text)
   }
 
 main :: IO ()
@@ -62,8 +62,8 @@ main = do
     ["--reset"] -> resetCycle
     ["--explain"] -> explain Nothing
     ["--explain", command]
-      | not (null command)
-      , not ("-" `isPrefixOf` command) ->
+      | not (null command),
+        not ("-" `isPrefixOf` command) ->
           explain (Just (T.pack command))
     ["--help"] -> usage stdout
     ["-h"] -> usage stdout
@@ -73,26 +73,28 @@ main = do
       exitWith (ExitFailure 2)
 
 usage :: Handle -> IO ()
-usage handle = hPutStr handle $ unlines
-  [ "Usage: tool-of-the-day [OPTION]"
-  , ""
-  , "Print one tool declared in your Home Manager configuration, chosen without"
-  , "repeats until every tool has had a turn. Also runs automatically in fresh"
-  , "interactive shells (skipped in nested shells)."
-  , ""
-  , "  (no option)       Print the next suggested tool"
-  , "  --on-shell-start  Same, but stay silent in nested shells and non-TTYs"
-  , "  --all             List every tool in the catalog"
-  , "  --seen            List tools already shown in the current cycle"
-  , "  --reset           Clear the current cycle"
-  , "  --explain [COMMAND]"
-  , "                    Show tldr for COMMAND (default: last suggestion),"
-  , "                    falling back to COMMAND --help"
-  , "  -h, --help        Show this help"
-  , ""
-  , "Expand a suggestion with:  tldr <command>   or   <command> --help"
-  , "State: $XDG_STATE_HOME/tool-of-the-day (or ~/.local/state/tool-of-the-day)"
-  ]
+usage handle =
+  hPutStr handle $
+    unlines
+      [ "Usage: tool-of-the-day [OPTION]",
+        "",
+        "Print one tool declared in your Home Manager configuration, chosen without",
+        "repeats until every tool has had a turn. Also runs automatically in fresh",
+        "interactive shells (skipped in nested shells).",
+        "",
+        "  (no option)       Print the next suggested tool",
+        "  --on-shell-start  Same, but stay silent in nested shells and non-TTYs",
+        "  --all             List every tool in the catalog",
+        "  --seen            List tools already shown in the current cycle",
+        "  --reset           Clear the current cycle",
+        "  --explain [COMMAND]",
+        "                    Show tldr for COMMAND (default: last suggestion),",
+        "                    falling back to COMMAND --help",
+        "  -h, --help        Show this help",
+        "",
+        "Expand a suggestion with:  tldr <command>   or   <command> --help",
+        "State: $XDG_STATE_HOME/tool-of-the-day (or ~/.local/state/tool-of-the-day)"
+      ]
 
 runNudge :: Bool -> IO ()
 runNudge onShellStart
@@ -297,21 +299,21 @@ isNestedShell = do
 shellNames :: Set.Set T.Text
 shellNames =
   Set.fromList
-    [ "zsh"
-    , "fish"
-    , "nu"
-    , "bash"
-    , "sh"
-    , "dash"
-    , "ksh"
-    , "mksh"
-    , "tcsh"
-    , "csh"
-    , "pwsh"
-    , "elvish"
-    , "xonsh"
-    , "osh"
-    , "ysh"
+    [ "zsh",
+      "fish",
+      "nu",
+      "bash",
+      "sh",
+      "dash",
+      "ksh",
+      "mksh",
+      "tcsh",
+      "csh",
+      "pwsh",
+      "elvish",
+      "xonsh",
+      "osh",
+      "ysh"
     ]
 
 stripLogin :: T.Text -> T.Text

@@ -26,18 +26,26 @@ fi
 # the actual image lives under its sd-image/ subdir.
 if [[ -d "$image" ]]; then
   resolved="$(find "$image/sd-image" -maxdepth 1 -type f -print -quit 2>/dev/null || true)"
-  [[ -n "$resolved" ]] || { echo "error: no image file under $image/sd-image" >&2; exit 1; }
+  [[ -n "$resolved" ]] || {
+    echo "error: no image file under $image/sd-image" >&2; exit 1
+  }
   image=$resolved
 fi
-[[ -f "$image" ]] || { echo "error: $image is not a file" >&2; exit 1; }
+[[ -f "$image" ]] || {
+  echo "error: $image is not a file" >&2; exit 1
+}
 
 num="${device#/dev/}"
 num="${num#rdisk}"
 num="${num#disk}"
-[[ "$num" =~ ^[0-9]+$ ]] || { echo "error: '$device' is not a disk number, diskN or rdiskN" >&2; exit 1; }
+[[ "$num" =~ ^[0-9]+$ ]] || {
+  echo "error: '$device' is not a disk number, diskN or rdiskN" >&2; exit 1
+}
 disk="/dev/disk${num}"
 rdisk="/dev/rdisk${num}"
-[[ -b "$disk" || -c "$disk" ]] || { echo "error: $disk is not a disk device" >&2; exit 1; }
+[[ -b "$disk" || -c "$disk" ]] || {
+  echo "error: $disk is not a disk device" >&2; exit 1
+}
 
 diskutil info "$disk" | grep -E 'Device / Media Name|Volume Name|Disk Size|Removable Media|Whole|Device Location' || true
 # `diskutil` pads the values with spaces, so match whitespace, not a single space.
@@ -52,7 +60,9 @@ echo
 echo "About to ERASE $disk and write:"
 echo "  $image"
 read -r -p 'Type "yes" to continue: ' answer
-[[ "$answer" == yes ]] || { echo "aborted"; exit 1; }
+[[ "$answer" == yes ]] || {
+  echo "aborted"; exit 1
+}
 
 diskutil unmountDisk "$disk"
 if [[ "$image" == *.zst ]]; then

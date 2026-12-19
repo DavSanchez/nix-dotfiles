@@ -17,6 +17,7 @@ This implementation uses an **activation script** (`system.activationScripts.pos
 ### New module: `modules/networking/hosts.nix`
 
 Contains:
+
 - `networking.enableHosts` (`bool`, default `false`) — opt-in toggle to manage `/etc/hosts`
 - `networking.hosts` (`attrsOf (listOf str)`) — IP-to-hostnames map
 - `networking.extraHosts` (`lines`) — verbatim text entries
@@ -27,6 +28,7 @@ Contains:
 ### New module: `modules/config/stevenblack.nix`
 
 Mirrors [NixOS's `nixos/modules/config/stevenblack.nix`](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/config/stevenblack.nix) verbatim:
+
 - `networking.stevenblack.enable`
 - `networking.stevenblack.package`
 - `networking.stevenblack.block`
@@ -59,6 +61,7 @@ Activation order (from modules/system/activation-scripts.nix):
 ```
 
 The `postActivation` script rebuilds `/etc/hosts` only when its content changes:
+
 1. Computes the wanted file: the current `/etc/hosts` without any `# BEGIN Nix-managed` ... `# END Nix-managed` block (idempotency), followed by a fresh block if `enableHosts` is on and there is anything to add. A `BEGIN` without `END` is kept as user content, and a later `BEGIN` ends it, so it can't swallow the lines after it.
 2. Returns, silently, if that equals the current file, or if there is nothing to manage and no file (a missing `/etc/hosts` is never created).
 3. Otherwise writes it to `/etc/hosts.nix.<pid>.XXXXXX`, a copy of the old file made with `/bin/cp -p` (owner, mode, ACLs, xattrs such as `com.apple.provenance` survive), and renames it into place. A symlink (e.g. from `environment.etc."hosts"` or #939) is replaced by a regular file; with `enableHosts = false` it is left alone.
