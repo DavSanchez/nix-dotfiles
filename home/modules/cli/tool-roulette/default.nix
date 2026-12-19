@@ -5,7 +5,7 @@
   ...
 }:
 let
-  cfg = config.programs.toolOfTheDay;
+  cfg = config.programs.toolRoulette;
 
   sanitize = s: lib.replaceStrings [ "\n" "\r" "\t" ] [ " " " " " " ] s;
 
@@ -34,7 +34,7 @@ let
       binDir
     ];
 
-  manifest = pkgs.writeText "tool-of-the-day-manifest.tsv" (
+  manifest = pkgs.writeText "tool-roulette-manifest.tsv" (
     lib.concatStringsSep "\n" (map manifestLine packagesToScan)
   );
 
@@ -44,37 +44,37 @@ let
     "-O"
   ];
 
-  catalogBuilder = pkgs.writers.writeHaskellBin "tool-of-the-day-catalog-builder" {
+  catalogBuilder = pkgs.writers.writeHaskellBin "tool-roulette-catalog-builder" {
     inherit ghcArgs;
-  } ./tool-of-the-day-catalog.hs;
+  } ./tool-roulette-catalog.hs;
 
   # Catalog generated at build time by walking each package's bin/ output.
   # One TSV line per package: package<TAB>description<TAB>binary...
   # The flagship binary (meta.mainProgram / pname) is listed first.
-  catalog = pkgs.runCommand "tool-of-the-day-catalog" { } ''
+  catalog = pkgs.runCommand "tool-roulette-catalog" { } ''
     mkdir -p "$out"
     ${lib.getExe catalogBuilder} ${
       lib.escapeShellArgs ([ "${manifest}" ] ++ cfg.ignoreBinaries)
     } > "$out/catalog.tsv"
   '';
 
-  toolUnwrapped = pkgs.writers.writeHaskellBin "tool-of-the-day" {
+  toolUnwrapped = pkgs.writers.writeHaskellBin "tool-roulette" {
     inherit ghcArgs;
-  } ./tool-of-the-day.hs;
+  } ./tool-roulette.hs;
 
   tool =
-    pkgs.runCommandLocal "tool-of-the-day"
+    pkgs.runCommandLocal "tool-roulette"
       {
         nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
-        meta.mainProgram = "tool-of-the-day";
+        meta.mainProgram = "tool-roulette";
       }
       ''
-        makeWrapper ${lib.getExe toolUnwrapped} "$out/bin/tool-of-the-day" \
-          --set TOOL_OF_THE_DAY_CATALOG ${lib.escapeShellArg "${catalog}/catalog.tsv"}
+        makeWrapper ${lib.getExe toolUnwrapped} "$out/bin/tool-roulette" \
+          --set TOOL_ROULETTE_CATALOG ${lib.escapeShellArg "${catalog}/catalog.tsv"}
       '';
 in
 {
-  options.programs.toolOfTheDay = {
+  options.programs.toolRoulette = {
     enable = lib.mkEnableOption "a one-line tool suggestion in fresh interactive shells";
     ignorePackages = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -100,7 +100,7 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
-      home.file.".local/bin/tool-of-the-day".source = lib.getExe tool;
+      home.file.".local/bin/tool-roulette".source = lib.getExe tool;
     })
     (lib.mkIf (cfg.enable && cfg.enableZshIntegration) {
       programs.zsh.initContent = lib.mkOrder 10000 ''
