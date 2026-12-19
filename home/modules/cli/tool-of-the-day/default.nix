@@ -120,7 +120,9 @@ in
     (lib.mkIf (cfg.enable && cfg.enableNushellIntegration) {
       programs.nushell.extraConfig = lib.mkAfter ''
         if $nu.is-interactive {
-          ^${lib.getExe tool} --on-shell-start
+          # Nushell captures stdout for config-time external commands, so the
+          # tool's isatty check would otherwise see a pipe and stay silent.
+          ^${lib.getExe tool} --on-shell-start o> /dev/tty
         }
       '';
     })
