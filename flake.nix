@@ -56,6 +56,10 @@
     ## hourly, so a tag pin is stale before CI finishes. Dependabot updates it
     ## (manual fallback: `nix flake update autolith`).
     autolith.url = "github:lambda-symbolics/autolith";
+
+    # Multi-language formatter (`nix fmt`), configured in treefmt.nix.
+    treefmt-nix.url = "github:numtide/treefmt-nix";
+    treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
@@ -65,6 +69,7 @@
       home-manager,
       darwin,
       deploy-rs,
+      treefmt-nix,
       ...
     }@inputs:
     let
@@ -104,6 +109,12 @@
           nix-diff
           shellcheck
         ];
+
+      # treefmt-nix configuration (treefmt.nix) driving `nix fmt` and the
+      # `formatting` flake check.
+      treefmtEval = forAllSystems (
+        system: treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} ./treefmt.nix
+      );
     in
     {
       # Custom packages
@@ -142,8 +153,8 @@
         }
       );
 
-      # Formatter for the nix files, available through 'nix fmt'
-      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
+      # Formatter for all repository sources, available through 'nix fmt'
+      formatter = forAllSystems (system: treefmtEval.${system}.config.build.wrapper);
       # Your custom packages and modifications, exported as overlays
       overlays = import ./overlays { inherit inputs; };
       # Reusable nixos modules you might want to export
@@ -315,6 +326,8 @@
               # a nixpkgs revision that breaks one fails here rather than in a
               # recipe.
               dev-shell = self.devShells.${system}.default;
+              # Verify every source treefmt knows about is formatted.
+              formatting = treefmtEval.${system}.config.build.check self;
             }
           );
         in

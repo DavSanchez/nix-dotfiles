@@ -20,7 +20,7 @@ Nix flake managing NixOS, nix-darwin, and Home Manager configs (repo `DavSanchez
 
 ## Commands
 
-- Format all Nix: `nix fmt` (formatter is `nixfmt-tree`).
+- Format all sources: `nix fmt` (treefmt-nix, configured in `treefmt.nix` — nixfmt, shfmt, ormolu, yamlfmt, jsonfmt, mdformat, taplo and just; `secrets/*` excluded). `nix flake check` builds a `formatting` check.
 - Check the flake: `nix flake check -L --keep-going`. Only run this on Linux; darwin configs don't evaluate on Linux. On macOS, build darwin checks individually (see tests) — CI also skips the `deploy-activate`/`deploy-schema` checks there.
 - Dev shell: `nix develop` exposes every tool the Justfile, `scripts/` and CI workflows shell out to (`scriptTools` in `flake.nix`) — `just`, `sops`, `ssh-to-age`, `ssh-keygen`, `jq`, `zstd`, `debugfs`, `nc`, `dix`, `nix-diff`, `shellcheck`, … The same list is built as the `dev-shell` check, so a nixpkgs bump that breaks one of those packages fails CI instead of a recipe at runtime.
 - Darwin module tests: `nix build .#checks.aarch64-darwin.<test>`. Every `.nix` file in `tests/darwin/` becomes a check automatically.
