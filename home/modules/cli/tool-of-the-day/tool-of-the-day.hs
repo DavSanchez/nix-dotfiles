@@ -23,7 +23,7 @@ import System.Directory
   , getXdgDirectory
   , removeFile
   )
-import System.Environment (getArgs)
+import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (ExitFailure, ExitSuccess), exitSuccess, exitWith)
 import System.FilePath ((</>), takeFileName)
 import System.IO
@@ -42,9 +42,6 @@ import System.IO
 import System.IO.Error (isDoesNotExistError)
 import System.Posix.Process (getParentProcessID)
 import System.Process (rawSystem, readProcessWithExitCode)
-
-catalogPath :: FilePath
-catalogPath = "__TOOL_OF_THE_DAY_CATALOG__"
 
 data Package = Package
   { pkgName :: !T.Text
@@ -199,8 +196,12 @@ stateDir = getXdgDirectory XdgState "tool-of-the-day"
 
 readCatalog :: IO [Package]
 readCatalog = do
-  content <- readFileUtf8IfExists catalogPath
-  pure (mapMaybe parseCatalogLine (T.lines content))
+  maybePath <- lookupEnv "TOOL_OF_THE_DAY_CATALOG"
+  case maybePath of
+    Just path | not (null path) -> do
+      content <- readFileUtf8IfExists path
+      pure (mapMaybe parseCatalogLine (T.lines content))
+    _ -> pure []
 
 parseCatalogLine :: T.Text -> Maybe Package
 parseCatalogLine line =

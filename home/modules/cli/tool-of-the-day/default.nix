@@ -38,9 +38,15 @@ let
     lib.concatStringsSep "\n" (map manifestLine packagesToScan)
   );
 
-  catalogBuilder = pkgs.writers.writeHaskellBin "tool-of-the-day-catalog-builder" { } (
-    builtins.readFile ./tool-of-the-day-catalog.hs
-  );
+  ghcArgs = [
+    "-Wall"
+    "-Werror"
+    "-O"
+  ];
+
+  catalogBuilder = pkgs.writers.writeHaskellBin "tool-of-the-day-catalog-builder" {
+    inherit ghcArgs;
+  } ./tool-of-the-day-catalog.hs;
 
   # Catalog generated at build time by walking each package's bin/ output.
   # One TSV line per package: package<TAB>description<TAB>binary...
@@ -52,11 +58,20 @@ let
     } > "$out/catalog.tsv"
   '';
 
-  haskellSource =
-    builtins.replaceStrings [ "__TOOL_OF_THE_DAY_CATALOG__" ] [ "${catalog}/catalog.tsv" ]
-      (builtins.readFile ./tool-of-the-day.hs);
+  toolUnwrapped = pkgs.writers.writeHaskellBin "tool-of-the-day" {
+    inherit ghcArgs;
+  } ./tool-of-the-day.hs;
 
-  tool = pkgs.writers.writeHaskellBin "tool-of-the-day" { } haskellSource;
+  tool =
+    pkgs.runCommandLocal "tool-of-the-day"
+      {
+        nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+        meta.mainProgram = "tool-of-the-day";
+      }
+      ''
+        makeWrapper ${lib.getExe toolUnwrapped} "$out/bin/tool-of-the-day" \
+          --set TOOL_OF_THE_DAY_CATALOG ${lib.escapeShellArg "${catalog}/catalog.tsv"}
+      '';
 in
 {
   options.programs.toolOfTheDay = {
