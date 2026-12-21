@@ -31,7 +31,7 @@ _: {
       "proton-mail-bridge"
       "protonvpn"
       "qflipper"
-      "sonic-pi"
+      # "sonic-pi"
       "steam"
       "tailscale-app"
       "vlc"
