@@ -8,6 +8,10 @@ let
   cfg = config.programs.defaultShell;
 
   shells = {
+    bash = {
+      enable = config.programs.bash.enable;
+      package = config.programs.bash.package;
+    };
     zsh = {
       enable = config.programs.zsh.enable;
       package = config.programs.zsh.package;
@@ -31,7 +35,9 @@ let
   executable = if package == null then null else lib.getExe package;
 
   # Shells that load nix-darwin's `/etc/zshenv` or `/etc/fish/config.fish` even
-  # when run as a non-interactive script. nushell does neither.
+  # when run as a non-interactive script. nushell and bash do neither (bash
+  # only reads `$BASH_ENV` for scripts), so bash is a portable last resort
+  # rather than a way to load nix-darwin's environment.
   bootstrapName = lib.findFirst (shell: shells.${shell}.enable) null cfg.bootstrapOrder;
 
   # Home Manager is standalone here, so `programs.nushell.loadSessionVariables`
@@ -56,11 +62,18 @@ let
         #!${lib.getExe shells.zsh.package}
         exec ${executable} "$@"
       ''
+    else if bootstrapName == "bash" then
+      pkgs.writeScriptBin "default-shell" ''
+        #!${lib.getExe shells.bash.package}
+        exec ${executable} "$@"
+      ''
     else
       # macOS always ships zsh, and nix-darwin writes the login environment to
-      # `/etc/zshenv`, so this works even without `programs.zsh.enable`.
+      # `/etc/zshenv`, so this works even without `programs.zsh.enable`. Other
+      # platforms (e.g. NixOS) are not guaranteed to ship zsh; `/bin/sh` is the
+      # portable shell they do provide.
       pkgs.writeScriptBin "default-shell" ''
-        #!/bin/zsh
+        #!${if pkgs.stdenv.hostPlatform.isDarwin then "/bin/zsh" else "/bin/sh"}
         exec ${executable} "$@"
       '';
 
@@ -71,6 +84,7 @@ in
     preferred = lib.mkOption {
       type = lib.types.nullOr (
         lib.types.enum [
+          "bash"
           "zsh"
           "fish"
           "nushell"
@@ -87,6 +101,7 @@ in
     order = lib.mkOption {
       type = lib.types.listOf (
         lib.types.enum [
+          "bash"
           "zsh"
           "fish"
           "nushell"
@@ -96,6 +111,7 @@ in
         "nushell"
         "fish"
         "zsh"
+        "bash"
       ];
       description = ''
         Shells to spawn in GUI apps and daemons, highest priority first. The
@@ -106,6 +122,7 @@ in
     bootstrapOrder = lib.mkOption {
       type = lib.types.listOf (
         lib.types.enum [
+          "bash"
           "zsh"
           "fish"
         ]
@@ -113,19 +130,24 @@ in
       default = [
         "fish"
         "zsh"
+        "bash"
       ];
       description = ''
         Shells used only to load the login environment before exec'ing
         nushell, highest priority first. nix-darwin exports its environment
-        through `/etc/zshenv` and `/etc/fish/config.fish`, which both read even
-        for non-interactive scripts; nushell reads neither. On macOS this
-        falls back to the system `/bin/zsh` when none are enabled.
+        through `/etc/zshenv` and `/etc/fish/config.fish`, which zsh and fish
+        read even for non-interactive scripts; nushell reads neither. bash
+        does not read those files either, so it is a portable last resort for
+        systems where zsh and fish are not configured (for example a NixOS
+        desktop). When none are enabled this falls back to the system
+        `/bin/zsh` on macOS and `/bin/sh` elsewhere.
       '';
     };
 
     name = lib.mkOption {
       type = lib.types.nullOr (
         lib.types.enum [
+          "bash"
           "zsh"
           "fish"
           "nushell"
