@@ -124,12 +124,16 @@
       };
 
       agent_servers = {
-        # ACP registry id (`zed: acp registry`), not an extension id.
+        # ACP registry ids (`zed: acp registry`), not extension ids.
         opencode = {
           default_config_options = {
+            effort = "high";
             mode = "build";
             model = "opencode-go/deepseek-v4.1-flash";
           };
+          type = "registry";
+        };
+        goose = {
           type = "registry";
         };
       };
