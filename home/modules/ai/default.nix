@@ -96,6 +96,7 @@ in
           font = "Iosevka Term Slab";
           font_size = 14;
           font_ligatures = true;
+          ui_font = "Iosevka Slab";
         }
         // lib.optionalAttrs config.catppuccin.enable {
           # Follow the system appearance, as the imperative settings did.
