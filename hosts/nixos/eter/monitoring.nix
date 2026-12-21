@@ -33,6 +33,9 @@ let
     bazarr = "http://127.0.0.1:${toString config.services.bazarr.settings.general.port}";
     navidrome = "http://127.0.0.1:${toString config.services.navidrome.settings.Port}";
     jellyfin = "http://127.0.0.1:8096";
+    # Web UI/API only; players fetch audio from MA's stream server (8097)
+    # directly, which is why that port is opened in ./music.nix.
+    music-assistant = "http://127.0.0.1:8095";
   };
 in
 {
