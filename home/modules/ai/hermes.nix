@@ -113,11 +113,13 @@ let
           postFixup = (prev.postFixup or "") + ''
             for command in hermes hermes-agent hermes-acp; do
               wrapProgram "$out/bin/$command" --run '
-                for name in $(compgen -e); do
-                  if [[ ''${!name} == *[[:cntrl:]]* ]]; then
+                while IFS= read -r -d "" entry; do
+                  name=''${entry%%=*}
+                  value=''${entry#*=}
+                  if [[ $value == *[[:cntrl:]]* ]]; then
                     unset "$name"
                   fi
-                done
+                done < <(env -0)
               '
             done
           '';
