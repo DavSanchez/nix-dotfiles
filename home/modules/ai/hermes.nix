@@ -103,14 +103,22 @@ let
         (prev: {
           # On macOS the TUI starts its own gateway as a one-off launchd job and
           # writes the inherited environment into the plist with plistlib, which
-          # rejects XML-invalid control characters. Nushell exports
-          # PROMPT_MULTILINE_INDICATOR with ANSI escapes, so `hermes --tui` run
-          # from it fails to start that gateway and loops on reconnects
-          # (gateway_launchd_runtime.py: plistlib ValueError). Unset it in every
-          # Hermes entry point until upstream strips control characters itself.
+          # rejects XML-invalid control characters. Shells export ANSI-decorated
+          # prompt/less variables (nushell's PROMPT_MULTILINE_INDICATOR, zsh's
+          # LESS_TERMCAP_* from home/modules/zsh), so `hermes --tui` fails to
+          # start that gateway and loops on reconnects
+          # (gateway_launchd_runtime.py: plistlib ValueError). Unset every such
+          # variable in the Hermes entry points until upstream strips control
+          # characters itself.
           postFixup = (prev.postFixup or "") + ''
             for command in hermes hermes-agent hermes-acp; do
-              wrapProgram "$out/bin/$command" --run 'unset PROMPT_MULTILINE_INDICATOR'
+              wrapProgram "$out/bin/$command" --run '
+                for name in $(compgen -e); do
+                  if [[ ''${!name} == *[[:cntrl:]]* ]]; then
+                    unset "$name"
+                  fi
+                done
+              '
             done
           '';
         });
