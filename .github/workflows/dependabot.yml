@@ -25,6 +25,8 @@ jobs:
       # leave every flake-inputs PR waiting for a human forever. Judge those
       # from flake.lock instead — a bump is safe unless an input's
       # `lastModified` moves backwards (the hermes date-tag mistake, #786/#788).
+      # Inputs that run build/activation code (autolith and its defingerprinter
+      # input, hermes-agent, and their transitive inputs) also wait for a human.
       - uses: actions/checkout@v7
         if: steps.metadata.outputs.package-ecosystem == 'nix'
         with:
@@ -35,10 +37,11 @@ jobs:
         if: steps.metadata.outputs.package-ecosystem == 'nix'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_LOCK: ${{ runner.temp }}/base-lock.json
         run: |
           set -euo pipefail
-          git show "$BASE_SHA:flake.lock" > "$RUNNER_TEMP/base-lock.json"
-          DOWNGRADED=$(jq -r --slurpfile base "$RUNNER_TEMP/base-lock.json" '
+          git show "$BASE_SHA:flake.lock" > "$BASE_LOCK"
+          DOWNGRADED=$(jq -r --slurpfile base "$BASE_LOCK" '
             [ .nodes | to_entries[]
               | select(.value.locked.lastModified != null)
               | .key as $input
@@ -53,12 +56,60 @@ jobs:
           else
             echo "downgraded=false" >> "$GITHUB_OUTPUT"
           fi
+          MANUAL=$(python3 - <<'PY'
+          import json
+          import os
+
+          base = json.load(open(os.environ["BASE_LOCK"]))
+          head = json.load(open("flake.lock"))
+
+
+          def closure(lock, roots):
+              seen = set()
+              stack = list(roots)
+              while stack:
+                  name = stack.pop()
+                  if name in seen or name not in lock["nodes"]:
+                      continue
+                  seen.add(name)
+                  for value in lock["nodes"][name].get("inputs", {}).values():
+                      if isinstance(value, str):
+                          stack.append(value)
+                      elif isinstance(value, list) and value:
+                          stack.append(value[0])
+              return seen
+
+
+          protected = {"autolith", "hermes-agent"}
+          changed = sorted(
+              name
+              for name in closure(base, protected) | closure(head, protected)
+              if (
+                  base["nodes"].get(name, {}).get("locked", {}).get("rev"),
+                  base["nodes"].get(name, {}).get("locked", {}).get("narHash"),
+              )
+              != (
+                  head["nodes"].get(name, {}).get("locked", {}).get("rev"),
+                  head["nodes"].get(name, {}).get("locked", {}).get("narHash"),
+              )
+          )
+          print(", ".join(changed))
+          PY
+          )
+          if [ -n "$MANUAL" ]; then
+            echo "manual_review=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::manual review required for flake inputs: $MANUAL"
+          else
+            echo "manual_review=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # A real major waits for a human, and so does a nix PR that rolls an input
-      # back. For anything else the verdict is "approve and let CI merge it".
+      # back or touches an input that runs build/activation code. For anything
+      # else the verdict is "approve and let CI merge it".
       - name: Approve
         if: >
           steps.flake.outputs.downgraded != 'true'
+          && steps.flake.outputs.manual_review != 'true'
           && (steps.metadata.outputs.package-ecosystem == 'nix'
           || steps.metadata.outputs.update-type != 'version-update:semver-major')
         run: gh pr review --approve "$PR_URL"
@@ -69,6 +120,7 @@ jobs:
       - name: Enable auto-merge
         if: >
           steps.flake.outputs.downgraded != 'true'
+          && steps.flake.outputs.manual_review != 'true'
           && (steps.metadata.outputs.package-ecosystem == 'nix'
           || steps.metadata.outputs.update-type != 'version-update:semver-major')
         run: gh pr merge --auto --squash "$PR_URL"
