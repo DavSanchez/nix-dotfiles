@@ -37,6 +37,14 @@ dix-darwin config branch base="master":
 diff-darwin config branch base="master":
     @bash "$PWD/scripts/config-diff.sh" nix-diff {{ quote(config) }} {{ quote(branch) }} {{ quote(base) }}
 
+# Read-only audit for unmanaged services/files and known backdoor indicators (runs locally)
+audit:
+    @bash "$PWD/scripts/audit-unmanaged.sh"
+
+# Run the read-only audit on a fleet host over SSH — e.g. just audit-host eter
+audit-host host:
+    @ssh -o BatchMode=yes {{ quote(host) }} 'bash -s' < "$PWD/scripts/audit-unmanaged.sh"
+
 # Compare NixOS toplevel between two branches with dix
 dix-nixos config branch base="master":
     @bash "$PWD/scripts/config-diff.sh" dix {{ quote(config) }} {{ quote(branch) }} {{ quote(base) }}
