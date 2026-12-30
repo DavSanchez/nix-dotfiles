@@ -4,6 +4,7 @@
     bfg-repo-cleaner
     git-quick-stats
     git-crypt
+    tangled-cli
   ];
 
   programs = {
