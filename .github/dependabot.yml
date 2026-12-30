@@ -19,6 +19,17 @@ updates:
       flake-inputs:
         patterns:
           - "*"
+        # Inputs that ship build/activation code or track a moving branch get
+        # their own PR, which the Dependabot workflow leaves for manual review.
+        exclude-patterns:
+          - autolith
+          - defingerprinter
+          - hermes-agent
+      flake-inputs-review:
+        patterns:
+          - autolith
+          - defingerprinter
+          - hermes-agent
     ignore:
       # Hermes also publishes an obsolete date-tag scheme (v2026.9.24 = v0.21.5)
       # whose tags sort above the semver ones; filter those out or the newest

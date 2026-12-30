@@ -9,6 +9,7 @@
   imports = [
     inputs.sops-nix.nixosModules.sops
 
+    ./modules/auditd.nix
     ./modules/deploy.nix
     ./modules/locale.nix
     ./modules/network.nix
