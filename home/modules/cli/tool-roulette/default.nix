@@ -9,12 +9,14 @@ let
 
   sanitize = s: lib.replaceStrings [ "\n" "\r" "\t" ] [ " " " " " " ] s;
 
+  ignoredPackages = lib.genAttrs cfg.ignorePackages (_: true);
+
   packagesToScan = builtins.filter (
     p:
     let
       pname = p.pname or p.name or "";
     in
-    !(builtins.elem pname cfg.ignorePackages)
+    !(ignoredPackages ? ${pname})
   ) config.home.packages;
 
   manifestLine =

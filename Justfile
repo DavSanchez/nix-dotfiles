@@ -1,5 +1,12 @@
+# Pinned nixperf revision used by the lint-nix recipe (and the nixperf CI workflow).
+nixperf_rev := "47b5bc5f757eeb34448cd084f8b8cd59314439a2"
+
 _default:
     @just --list
+
+# Lint Nix files for pathological patterns with nixperf (e.g. just lint-nix -format llm)
+lint-nix *args:
+    nix run github:ryantm/nixperf/{{ nixperf_rev }} -- lint {{ args }} .
 
 update-sops:
     sops updatekeys secrets/secrets.yaml

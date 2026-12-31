@@ -1,0 +1,31 @@
+name: nixperf
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**/*.nix'
+      - 'Justfile'
+      - '.github/workflows/nixperf.yml'
+  push:
+    branches:
+      - master
+    paths:
+      - '**/*.nix'
+      - 'Justfile'
+      - '.github/workflows/nixperf.yml'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+      # The recipe pins nixperf (nixperf_rev in the Justfile), so CI and local
+      # runs share the same revision.
+      - name: Lint Nix files with nixperf
+        run: nix develop --command just lint-nix -format github
