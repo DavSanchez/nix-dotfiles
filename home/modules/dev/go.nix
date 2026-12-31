@@ -11,15 +11,7 @@
   };
 
   home.packages = with pkgs; [
-    # gopls # Langserver
-    # langserver but removing modernize. REVIEW: when NixOS/nixpkgs#509480 gets addressed
-    (pkgs.symlinkJoin {
-      name = "gopls-sans-modernize";
-      paths = [ gopls ];
-      postBuild = ''
-        rm -f "$out/bin/modernize"
-      '';
-    })
+    gopls # Langserver
     capslock
     go-task
     gotools
